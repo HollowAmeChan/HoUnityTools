@@ -24,20 +24,20 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
 
         private void DrawBsCorrectiveImportPreview()
         {
-            bool valid = HoFbxBsCorrectiveImportUtility.TryPreview(bsCorrectiveJson, targetRig, out int count, out string error);
             bsCorrectivePreviewExpanded = EditorGUILayout.Foldout(
-                bsCorrectivePreviewExpanded, $"BS 修型目标预览 · {count} 个目标", true);
+                bsCorrectivePreviewExpanded, "BS 修型目标预览", true);
             if (!bsCorrectivePreviewExpanded) return;
             using (new EditorGUI.IndentLevelScope())
             {
-                if (!valid)
+                if (!HoFbxBsCorrectiveImportUtility.TryPreview(
+                    bsCorrectiveJson, targetRig, out var config, out int count, out string error))
                 {
                     EditorGUILayout.HelpBox(error, bsCorrectiveJson == null ? MessageType.Info : MessageType.Error);
                     return;
                 }
+                EditorGUILayout.LabelField($"{count} 个目标", EditorStyles.miniLabel);
                 EditorGUILayout.HelpBox(
                     "集中导入 HoBsCorrective；按骨骼局部四元数夹角独立驱动每个 BS，多个修型叠加。父级变换不会直接改变驱动输入。", MessageType.Info);
-                var config = HoFbxBsCorrectiveImportUtility.Parse(bsCorrectiveJson);
                 foreach (HoFbxBsCorrectiveImportUtility.Rule rule in config.rules)
                 {
                     using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))

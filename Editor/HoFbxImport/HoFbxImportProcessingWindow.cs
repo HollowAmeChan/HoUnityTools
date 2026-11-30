@@ -138,6 +138,19 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
             public HoDirectConstraintImporter.Entry directEntry;
         }
 
+        private sealed class ConstraintPreviewData
+        {
+            public TextAsset asset;
+            public ConstraintMode mode;
+            public uint assetVersion;
+            public int sourceVersion;
+            public bool isEmpty;
+            public List<ConstraintPlanEntry> entries;
+            public List<HoConstraintJsonValue> implementations;
+            public List<HoConstraintJsonValue> diagnostics;
+            public string error;
+        }
+
         [SerializeField] private GameObject fbxAsset;
         [SerializeField] private string fbxAssetPath;
         [SerializeField] private TextAsset humanoidJson;
@@ -156,13 +169,14 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
 
         [SerializeField] private Vector2 scrollPosition;
         [SerializeField] private bool mappingPreviewExpanded;
-        [SerializeField] private bool constraintPreviewExpanded = true;
+        [SerializeField] private bool constraintPreviewExpanded;
         [SerializeField] private ToolPage currentPage;
 
         private GUIStyle panelTitleStyle;
         private GUIStyle panelStatusStyle;
         private GUIStyle primaryButtonStyle;
         private bool stylesBuiltForProSkin;
+        private ConstraintPreviewData constraintPreview;
 
         // Unity's Inspector Activate button calls the internal
         // IConstraintInternal.ActivateAndPreserveOffset method. Cache the
@@ -324,6 +338,7 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
 
         private void ClearScannedMetadata()
         {
+            constraintPreview = null;
             humanoidJson = null;
             constraintJson = null;
             if (constraintJsonCandidates == null)
@@ -362,17 +377,8 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
         private void DrawMappingPreview()
         {
             GUILayout.Space(4f);
-            HumanBone[] previewBones;
-            int mappedCount;
-            string error;
-            bool previewValid = TryBuildHumanBonePreview(
-                humanoidJson, out previewBones, out mappedCount, out error);
-            string summary = humanoidJson == null
-                ? "最终 Humanoid 映射预览"
-                : $"最终 Humanoid 映射预览  {mappedCount}/{HumanTrait.BoneCount}";
-
             mappingPreviewExpanded = EditorGUILayout.Foldout(
-                mappingPreviewExpanded, summary, true, EditorStyles.foldoutHeader);
+                mappingPreviewExpanded, "最终 Humanoid 映射预览", true, EditorStyles.foldoutHeader);
             if (!mappingPreviewExpanded)
                 return;
 
@@ -382,12 +388,13 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
                 return;
             }
 
-            if (!previewValid)
+            if (!TryBuildHumanBonePreview(humanoidJson, out HumanBone[] previewBones, out int mappedCount, out string error))
             {
                 EditorGUILayout.HelpBox(error, MessageType.Error);
                 return;
             }
 
+            EditorGUILayout.LabelField($"已映射 {mappedCount}/{HumanTrait.BoneCount}", EditorStyles.miniLabel);
             int referenceBones = HoFbxHumanoidImportUtility.ReferenceBoneCount(humanoidJson);
             if (referenceBones > 0)
                 EditorGUILayout.LabelField($"含 T-Pose 标定 · {referenceBones} 根骨骼 · 随映射应用", EditorStyles.miniLabel);
@@ -426,29 +433,43 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
             GUI.color = previousColor;
         }
 
-        private void DrawConstraintImportPreview()
+        private ConstraintPreviewData GetConstraintImportPreview()
         {
-            HoConstraintExecutionPlan config = null;
-            string error = string.Empty;
-            List<ConstraintPlanEntry> plan = new List<ConstraintPlanEntry>();
-            if (constraintJson != null)
+            uint assetVersion = AssetDatabase.GlobalArtifactDependencyVersion;
+            if (constraintPreview != null && constraintPreview.asset == constraintJson &&
+                constraintPreview.mode == constraintMode && constraintPreview.assetVersion == assetVersion)
+                return constraintPreview;
+
+            var preview = new ConstraintPreviewData { asset = constraintJson, mode = constraintMode, assetVersion = assetVersion };
+            try
             {
-                try
+                HoConstraintExecutionPlan config = LoadExecutionPlan(preview.asset, preview.mode);
+                if (TryValidateExecutionPlan(config, out preview.error))
                 {
-                    config = LoadExecutionPlan(constraintJson, constraintMode);
-                    if (config != null && TryValidateExecutionPlan(config, out error))
-                        plan = BuildConstraintImportPlan(config);
-                }
-                catch (Exception exception)
-                {
-                    error = exception.Message;
+                    preview.sourceVersion = HoConstraintIrAssetLoader.SourceVersion(config);
+                    preview.isEmpty = IsEmptyConstraintSnapshot(config);
+                    if (!preview.isEmpty && config.source != null)
+                    {
+                        preview.implementations = HoConstraintJson.Parse(config.source.SelectedImplementationsJson).Items;
+                        preview.diagnostics = HoConstraintJson.Parse(config.source.DiagnosticsJson).Items;
+                    }
+                    preview.entries = BuildConstraintImportPlan(config);
                 }
             }
+            catch (Exception exception)
+            {
+                preview.error = exception.Message;
+            }
 
-            string mode = ConstraintModeLabel(constraintMode);
+            constraintPreview = preview;
+            return preview;
+        }
+
+        private void DrawConstraintImportPreview()
+        {
             constraintPreviewExpanded = EditorGUILayout.Foldout(
                 constraintPreviewExpanded,
-                $"约束导入预览  {plan.Count} 项 / {mode}",
+                $"约束导入预览 / {ConstraintModeLabel(constraintMode)}",
                 true,
                 EditorStyles.foldoutHeader);
             if (!constraintPreviewExpanded)
@@ -459,27 +480,28 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
                 EditorGUILayout.LabelField("未选择约束 JSON。", EditorStyles.centeredGreyMiniLabel);
                 return;
             }
-            if (!string.IsNullOrEmpty(error) || config == null)
+            ConstraintPreviewData preview = GetConstraintImportPreview();
+            if (preview.entries == null || !string.IsNullOrEmpty(preview.error))
             {
                 EditorGUILayout.HelpBox(
-                    string.IsNullOrEmpty(error) ? "约束 JSON 结构无效。" : error,
+                    string.IsNullOrEmpty(preview.error) ? "约束 JSON 结构无效。" : preview.error,
                     MessageType.Error);
                 return;
             }
 
-            if (IsEmptyConstraintSnapshot(config))
+            if (preview.isEmpty)
             {
                 EditorGUILayout.HelpBox("导出骨架没有约束；应用时仅清理之前由导入器生成的约束，保留手动配置，并继续其他导入步骤。", MessageType.Info);
                 return;
             }
 
-            EditorGUILayout.LabelField("源 IR 版本", HoConstraintIrAssetLoader.SourceVersion(config).ToString());
-            if (config.source != null)
+            EditorGUILayout.LabelField("源 IR 版本", $"{preview.sourceVersion} · {preview.entries.Count} 项");
+            if (preview.implementations != null)
             {
                 EditorGUILayout.LabelField("实现契约 / 保真 / 验证证据", EditorStyles.boldLabel);
-                foreach (var selected in HoConstraintJson.Parse(config.source.SelectedImplementationsJson).Items)
+                foreach (var selected in preview.implementations)
                     EditorGUILayout.LabelField(selected.StringAt("implementationId") + "@" + selected.Get("contractVersion").Int32(), selected.StringAt("fidelity") + " / " + selected.Get("verification").StringAt("status"));
-                foreach (var diagnostic in HoConstraintJson.Parse(config.source.DiagnosticsJson).Items)
+                foreach (var diagnostic in preview.diagnostics)
                     EditorGUILayout.HelpBox(diagnostic.StringAt("code") + " / " + diagnostic.StringAt("message"), MessageType.Info);
             }
 
@@ -492,9 +514,10 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
             Dictionary<string, Transform> previewTransforms = targetRig == null
                 ? null
                 : BuildTransformMap(targetRig.transform);
-            for (int rowIndex = 0; rowIndex < plan.Count; rowIndex++)
+            var rowStyle = new GUIStyle(EditorStyles.miniLabel) { wordWrap = true };
+            for (int rowIndex = 0; rowIndex < preview.entries.Count; rowIndex++)
             {
-                ConstraintPlanEntry entry = plan[rowIndex];
+                ConstraintPlanEntry entry = preview.entries[rowIndex];
                 string description = DescribeConstraintImport(entry, constraintMode);
                 if(entry.kind==ConstraintPlanKind.Direct&&previewTransforms!=null)
                 {
@@ -527,7 +550,8 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
                     entry.ownerBone,
                     entry.kind==ConstraintPlanKind.Direct?HoDirectConstraintImporter.TargetLabel(entry.directEntry):entry.targetBone,
                     description,
-                    rowIndex);
+                    rowIndex,
+                    rowStyle);
             }
         }
 
@@ -538,7 +562,10 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
 
             string[] labels = new string[constraintJsonCandidates.Count];
             for (int index = 0; index < constraintJsonCandidates.Count; index++)
-                labels[index] = ConstraintCandidateLabel(constraintJsonCandidates[index]);
+            {
+                TextAsset asset = constraintJsonCandidates[index];
+                labels[index] = asset == null ? "（缺失）" : asset.name;
+            }
 
             int current = constraintJsonCandidates.IndexOf(constraintJson);
             EditorGUI.BeginChangeCheck();
@@ -547,32 +574,15 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
                 constraintJson = constraintJsonCandidates[selected];
         }
 
-        private string ConstraintCandidateLabel(TextAsset asset)
-        {
-            if (asset == null)
-                return "（缺失）";
-            try
-            {
-                HoConstraintExecutionPlan config = LoadExecutionPlan(asset, constraintMode);
-                if (config != null && !string.IsNullOrEmpty(config.armatureName))
-                    return config.armatureName + "  /  " + asset.name;
-            }
-            catch (Exception)
-            {
-                // The selected file's preview reports detailed validation errors.
-            }
-            return asset.name;
-        }
-
         private static void DrawConstraintPreviewRow(
             string owner,
             string target,
             string result,
-            int index)
+            int index,
+            GUIStyle style)
         {
             float available=Mathf.Max(360f,EditorGUIUtility.currentViewWidth-45f);
             float relationWidth=Mathf.Clamp(available*.46f,200f,460f);
-            var style=new GUIStyle(EditorStyles.miniLabel){wordWrap=true};
             string relation=owner+" -> "+target;
             float height=Mathf.Max(19f,Mathf.Max(style.CalcHeight(new GUIContent(relation),relationWidth-10f),
                 style.CalcHeight(new GUIContent(result),Mathf.Max(140f,available-relationWidth-10f)))+4f);
@@ -1656,14 +1666,7 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
             if (!IsFbx(fbxAssetPath))
                 return;
 
-            humanoidJson = null;
-            collectionJson = null;
-            constraintJson = null;
-            bsCorrectiveJson = null;
-            if (constraintJsonCandidates == null)
-                constraintJsonCandidates = new List<TextAsset>();
-            else
-                constraintJsonCandidates.Clear();
+            ClearScannedMetadata();
 
             string directory = Path.GetDirectoryName(fbxAssetPath) ?? string.Empty;
             string baseName = Path.GetFileNameWithoutExtension(fbxAssetPath);

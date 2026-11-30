@@ -80,19 +80,24 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
         }
 
         /// <summary>Validate metadata and every scene reference without modifying the scene.</summary>
-        public static bool TryPreview(TextAsset metadata, GameObject rig, out int count, out string error)
+        public static bool TryPreview(TextAsset metadata, GameObject rig, out int count, out string error) =>
+            TryPreview(metadata, rig, out _, out count, out error);
+
+        internal static bool TryPreview(TextAsset metadata, GameObject rig, out Config config, out int count, out string error)
         {
+            config = null;
             count = 0;
             error = null;
             try
             {
-                Config config = Parse(metadata);
+                config = Parse(metadata);
                 count = config.rules.Sum(CountTargets);
                 if (rig != null) Prepare(config, rig, SourceId(metadata));
                 return true;
             }
             catch (Exception exception)
             {
+                config = null;
                 error = exception.Message;
                 return false;
             }
