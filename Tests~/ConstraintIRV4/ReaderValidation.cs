@@ -141,6 +141,25 @@ internal static class ReaderValidation
             final.Properties["objectMatrix"] = Json("[0,-1,0,0,1,0,0,0,0,0,1,0,0,0,0,1]");
             foreach (var bone in final.Get("bones").Items) bone.Properties["restMatrix"] = Json("[0,1,0,0,-1,0,0,0,0,0,1,0,0,0,0,1]");
             Check(Project(converted).SelectedBindings.Count == 1, "Pure armature object/bone basis conversion was misclassified as rest change");
+
+            var corrected = root.Clone();
+            corrected.Properties["exportOptions"] = Json("{\"fixedObjectTransform\":true}");
+            var correctedFinal = corrected.Get("bindings").Get("bindingContext");
+            correctedFinal.Properties["objectMatrix"] = Json("[1,0,0,0,0,0,-1,0,0,1,0,0,0,0,0,1]");
+            foreach (var bone in correctedFinal.Get("bones").Items)
+                bone.Properties["restMatrix"] = Json("[1,0,0,0,0,0,1,0,0,-1,0,0,0,0,0,1]");
+            var correctedRest = correctedFinal.Get("bones").Items[0].Get("restMatrix").Items;
+            correctedRest[1] = Json("0.000022");
+            Check(Project(corrected).SelectedBindings.Count == 1, "HoFBX X-axis correction bone-roll roundoff rejected Copy Rotation");
+            corrected.Properties["exportOptions"] = Json("{\"fixedObjectTransform\":false}");
+            Check(Project(corrected).SelectedBindings.Count == 0, "Extra tolerance was used without HoFBX object correction");
+            corrected.Properties["exportOptions"] = Json("{\"fixedObjectTransform\":true}");
+            correctedRest[3] = Json("0.000022");
+            Check(Project(corrected).SelectedBindings.Count == 0, "HoFBX correction relaxed the rest translation check");
+            correctedRest[3] = Json("0");
+            correctedRest[1] = Json("0.002");
+            Check(Project(corrected).SelectedBindings.Count == 0, "HoFBX correction accepted a changed bone rest basis");
+
             var changed = root.Clone(); changed.Get("bindings").Get("bindingContext").Get("bones").Items[1].Get("restMatrix").Items[3] = Json("0.4"); Check(Project(changed).SelectedBindings.Count == 0, "Target author/final rest change admitted");
         }
         finally { registry = saved; }

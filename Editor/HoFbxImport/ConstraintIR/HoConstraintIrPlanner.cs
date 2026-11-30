@@ -388,7 +388,12 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints.ConstraintIR
             }
             var authorObject = document.Root.Get("sourceContext").Get("objectMatrix");
             float[] authorToWorld = authorObject == null ? null : Matrix(authorObject);
-            if (!Identity(Matrix(authoredOwner.Get("poseBasis"))) || !SameReference(Matrix(authoredOwner.Get("restMatrix")), authorToWorld, owner.restMatrix, config.finalBindings.objectMatrix) || !SameReference(Matrix(authoredTarget.Get("restMatrix")), authorToWorld, target.restMatrix, config.finalBindings.objectMatrix))
+            var finalToWorld = config.finalBindings.objectMatrix;
+            bool correctedAxes = options != null && Boolean(options.Get("fixedObjectTransform"), false) &&
+                authorToWorld != null && SameMatrix(Multiply(authorToWorld, HoFbxObjectAxisCorrection), finalToWorld);
+            if (!Identity(Matrix(authoredOwner.Get("poseBasis"))) ||
+                !SameReference(Matrix(authoredOwner.Get("restMatrix")), authorToWorld, owner.restMatrix, finalToWorld, correctedAxes) ||
+                !SameReference(Matrix(authoredTarget.Get("restMatrix")), authorToWorld, target.restMatrix, finalToWorld, correctedAxes))
                 return "authoring-to-FBX preprocessing changed local rest/pose references; original-space compensation is not implemented";
             foreach (var pair in new[] { Tuple.Create(authoredOwner, finalOwner), Tuple.Create(authoredTarget, finalTarget) })
             {
@@ -397,12 +402,23 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints.ConstraintIR
                 if (string.IsNullOrEmpty(authorParent)) continue;
                 var authorParentBone = authoredBones.Items.FirstOrDefault(x => x.StringAt("boneName") == authorParent);
                 var finalParentBone = finalBones.FirstOrDefault(x => x.StringAt("boneName") == finalParent);
-                if (authorParentBone == null || finalParentBone == null || !SameReference(Matrix(authorParentBone.Get("restMatrix")), authorToWorld, Matrix(finalParentBone.Get("restMatrix")), config.finalBindings.objectMatrix)) return "local Copy Rotation author/final parent rest reference changed";
+                if (authorParentBone == null || finalParentBone == null || !SameReference(Matrix(authorParentBone.Get("restMatrix")), authorToWorld, Matrix(finalParentBone.Get("restMatrix")), finalToWorld, correctedAxes)) return "local Copy Rotation author/final parent rest reference changed";
             }
             return null;
         }
-        private static bool SameReference(float[] author, float[] authorObject, float[] final, float[] finalObject)
-        { return authorObject == null ? SameMatrix(author, final) : SameMatrix(Multiply(authorObject, author), Multiply(finalObject, final)); }
+        private static readonly float[] HoFbxObjectAxisCorrection =
+        {
+            1, 0, 0, 0,
+            0, 0, -1, 0,
+            0, 1, 0, 0,
+            0, 0, 0, 1,
+        };
+
+        private static bool SameReference(float[] author, float[] authorObject, float[] final, float[] finalObject, bool correctedAxes)
+        {
+            return authorObject == null ? SameMatrix(author, final) :
+                SameMatrix(Multiply(authorObject, author), Multiply(finalObject, final), correctedAxes);
+        }
         private static float[] Multiply(float[] a, float[] b)
         {
             var result = new float[16];
@@ -410,8 +426,18 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints.ConstraintIR
                 for (int i = 0; i < 4; i++) result[row * 4 + col] += a[row * 4 + i] * b[i * 4 + col];
             return result;
         }
-        private static bool SameMatrix(float[] a, float[] b)
-        { if (a == null || b == null || a.Length != b.Length) return false; for (int i = 0; i < a.Length; i++) if (Math.Abs(a[i] - b[i]) > .00001f) return false; return true; }
+        private static bool SameMatrix(float[] a, float[] b, bool correctedAxes = false)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                // Applying the quarter-turn in Blender reconstructs bone roll from float data.
+                // Only the 3x3 basis needs extra tolerance after that verified axis change.
+                float tolerance = correctedAxes && i < 12 && i % 4 < 3 ? .00005f : .00001f;
+                if (Math.Abs(a[i] - b[i]) > tolerance) return false;
+            }
+            return true;
+        }
         private static string ParameterConditions(HoConstraintJsonValue rules, BlenderConstraintInfo c)
         {
             if (rules == null) return null;
