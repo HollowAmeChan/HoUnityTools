@@ -82,18 +82,37 @@ public static class HoPmxSpecializedValidation
             EditorUtility.SetDirty(eyeImporter);
             eyeImporter.SaveAndReimport();
             var eye = Report("Assets/eye.pmx").materials[0].material;
-            var coverage = (Texture2D)eye.GetTexture("_CoverageMap");
-            Check(coverage != null && Mathf.Abs(coverage.GetPixel(0, 0).r - .2f) < .01f, "Eye texture alpha converted to linear coverage R");
+            var eyeBaseMap = (Texture2D)eye.GetTexture("_BaseMap");
+            var sourceBaseMap = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/coverage-source.png");
+            Check(eyeBaseMap != null && eyeBaseMap == sourceBaseMap &&
+                eye.GetFloat("_AlphaSource") == 0 && eye.GetTexture("_CoverageMap") == null,
+                "Eye cutout reads opacity from the RGBA base texture");
             Check(Mathf.Approximately(eye.GetFloat("_SurfaceMode"), 1), "Eye cutout mode synchronized");
             var extractedEye = new Material(eye);
             AssetDatabase.CreateAsset(extractedEye, "Assets/extracted-eye.mat");
-            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(coverage, out string coverageGuid, out long coverageId);
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(eyeBaseMap, out string eyeGuid, out long eyeId);
             eyeImporter.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), HoPmxImporter.MaterialIdentifier(0)), extractedEye);
             eyeImporter.SaveAndReimport();
+            var retainedEyeBaseMap = extractedEye.GetTexture("_BaseMap");
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(retainedEyeBaseMap, out string retainedGuid, out long retainedId);
+            Check(retainedEyeBaseMap != null && retainedGuid == eyeGuid && retainedId == eyeId,
+                "extracted Eye RGBA base texture retained after remap");
+            const string coverageName = "coverage-source_Ho_coverage";
+            Check(!AssetDatabase.LoadAllAssetsAtPath("Assets/eye.pmx").Any(asset => asset.name == coverageName),
+                "direct-alpha remap does not bake coverage");
+            extractedEye.SetFloat("_AlphaSource", 1);
+            EditorUtility.SetDirty(extractedEye);
+            eyeImporter.SaveAndReimport();
+            var legacyCoverage = AssetDatabase.LoadAllAssetsAtPath("Assets/eye.pmx").OfType<Texture2D>()
+                .Single(asset => asset.name == coverageName);
+            extractedEye.SetTexture("_CoverageMap", legacyCoverage);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(legacyCoverage, out string coverageGuid, out long coverageId);
+            eyeImporter.SaveAndReimport();
             var retainedCoverage = extractedEye.GetTexture("_CoverageMap");
-            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(retainedCoverage, out string retainedGuid, out long retainedId);
-            Check(retainedCoverage != null && retainedGuid == coverageGuid && retainedId == coverageId,
-                "extracted Eye coverage subasset retained after remap");
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(retainedCoverage, out string retainedCoverageGuid, out long retainedCoverageId);
+            Check(retainedCoverage != null && retainedCoverageGuid == coverageGuid && retainedCoverageId == coverageId,
+                "legacy Eye coverage subasset is retained for a remapped material");
 
             // Hand-authored old metadata deliberately omits materialProfile, matching old files.
             const string legacy = "Assets/existing-implicit0.pmx";

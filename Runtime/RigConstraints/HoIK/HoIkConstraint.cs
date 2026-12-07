@@ -175,7 +175,16 @@ namespace Hollow.HoUnityTools.RigConstraints
         }
 
         /// <summary>Run CCD once. Runtime callers can invoke this after animation evaluation.</summary>
-        public void SolveNow()
+        public void SolveNow() => Solve(false);
+
+        internal void SolveRetargetedLegNow()
+        {
+            if (Application.isPlaying)
+                suppressedAutomaticFrame = Time.frameCount;
+            Solve(true);
+        }
+
+        private void Solve(bool preserveReferenceTwist)
         {
             lastError = null;
             if (!enabled || !solveEnabled || weight <= 0.0f)
@@ -194,6 +203,8 @@ namespace Hollow.HoUnityTools.RigConstraints
                 return;
             if (restoreBindRotation && hasBindPose)
                 RestoreBindRotations();
+            if (preserveReferenceTwist && TrySolveRetargetedLeg())
+                return;
             if (TrySolveTwoBoneHinge())
                 return;
             SeedStraightChain();
@@ -466,6 +477,53 @@ namespace Hollow.HoUnityTools.RigConstraints
                 polePlaneParent = root.parent;
                 hasPolePlane = true;
             }
+            return true;
+        }
+
+        private bool TrySolveRetargetedLeg()
+        {
+            if (!usePole || pole == null || links.Count != 2 || weight < 0.9999f || restoreBindRotation ||
+                poleMaxStepAngle <= 0.0f || maxStepAngle * Mathf.Max(1, iterations) < 180.0f)
+                return false;
+
+            Link kneeLink = links[0], thighLink = links[1];
+            if (kneeLink.useLocalEulerLimits || thighLink.useLocalEulerLimits ||
+                (kneeLink.useAxisMask && EnabledAxisCount(kneeLink) != 3) ||
+                (thighLink.useAxisMask && EnabledAxisCount(thighLink) != 3))
+                return false;
+
+            Transform knee = kneeLink.bone, thigh = thighLink.bone;
+            if (knee.parent != thigh || effector.parent != knee ||
+                !HasUniformScale(thigh) || !HasUniformScale(knee))
+                return false;
+
+            Vector3 hip = thigh.position;
+            Vector3 upper = knee.position - hip;
+            Vector3 lower = effector.position - knee.position;
+            Vector3 goal = target.position - hip;
+            float upperLength = upper.magnitude, lowerLength = lower.magnitude;
+            float distance = goal.magnitude;
+            if (upperLength < 1e-5f || lowerLength < 1e-5f || distance < 1e-5f)
+                return false;
+
+            Vector3 direction = goal / distance;
+            Vector3 bend = Vector3.ProjectOnPlane(pole.position - hip, direction);
+            if (bend.sqrMagnitude < 1e-10f)
+                return false;
+
+            // The knee is the intersection of the two segment-length spheres.
+            // Minimum swings preserve the sampled thigh and shin twist as the
+            // knee plane becomes ill-conditioned near full extension.
+            float reach = Mathf.Clamp(distance, Mathf.Max(1e-5f, Mathf.Abs(upperLength - lowerLength)),
+                upperLength + lowerLength);
+            float along = (upperLength * upperLength - lowerLength * lowerLength + reach * reach) / (2 * reach);
+            float height = Mathf.Sqrt(Mathf.Max(0, (upperLength + along) * (upperLength - along)));
+            Vector3 desiredUpper = direction * along + bend.normalized * height;
+            Vector3 desiredLower = direction * reach - desiredUpper;
+            Vector3 bendNormal = Vector3.Cross(direction, bend);
+            thigh.rotation = StableFromTo(upper, desiredUpper, bendNormal) * thigh.rotation;
+            lower = effector.position - knee.position;
+            knee.rotation = StableFromTo(lower, desiredLower, bendNormal) * knee.rotation;
             return true;
         }
 

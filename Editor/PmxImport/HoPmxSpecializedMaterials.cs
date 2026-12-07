@@ -58,11 +58,13 @@ namespace Hollow.HoUnityTools.Editor.Pmx
             return false;
         }
 
-        internal static void PrepareRemappedTextures(HoPmxMaterial source, HoPmxMaterialInfo info, HoPmxRayMaterial ray, HoPmxTextures textures)
+        internal static void PrepareRemappedTextures(HoPmxMaterial source, HoPmxMaterialInfo info, HoPmxRayMaterial ray,
+            HoPmxTextures textures, Material mapped)
         {
-            // Extracted materials can still reference this deterministic importer subasset.
+            // Keep the deterministic subasset for extracted materials using the separate mask.
             if ((info.targetFamily == HoPmxMaterialFamily.Skin || info.targetFamily == HoPmxMaterialFamily.Eye) &&
-                info.alphaMode != HoPmxAlphaMode.Opaque)
+                info.alphaMode != HoPmxAlphaMode.Opaque &&
+                (!mapped.HasProperty("_AlphaSource") || mapped.GetFloat("_AlphaSource") > 0.5f))
                 Coverage(info, ray, textures);
             if (info.targetFamily == HoPmxMaterialFamily.Hair && info.alphaMode == HoPmxAlphaMode.Cutout)
             {
@@ -128,11 +130,9 @@ namespace Hollow.HoUnityTools.Editor.Pmx
             Set(target, "_SurfaceMode", transparent ? 2 : info.alphaMode == HoPmxAlphaMode.Cutout ? 1 : 0);
             if (skin) Set(target, "_AlphaClip", info.alphaMode == HoPmxAlphaMode.Cutout ? 1 : 0);
             Set(target, "_Cutoff", info.alphaCutoff);
-            // Eye/Skin reserve base alpha for AO; coverage is a separate linear R texture.
-            if ((skin || eye) && info.alphaMode != HoPmxAlphaMode.Opaque)
-            {
+            // Older standalone packages only support separate coverage.
+            if ((skin || eye) && !target.HasProperty("_AlphaSource") && info.alphaMode != HoPmxAlphaMode.Opaque)
                 target.SetTexture("_CoverageMap", Coverage(info, ray, textures));
-            }
             bool outline = generateOutline && (source.Flags & 16) != 0 && source.EdgeSize > 0 && !eye;
             Set(target, "_OutlineEnabled", outline ? 1 : 0);
             if (!eye)
@@ -176,7 +176,8 @@ namespace Hollow.HoUnityTools.Editor.Pmx
             if (!Synchronizers.ContainsKey(family))
             {
                 string ns = skin ? "HoShader.SkinStylizedURP.Editor" : "HoShader." + family + "URP.Editor";
-                var type = Type.GetType(ns + "." + family + "ShaderGUI, " + ns, false);
+                var type = Type.GetType(ns + "." + family + "MaterialUtility, " + ns, false)
+                    ?? Type.GetType(ns + "." + family + "ShaderGUI, " + ns, false);
                 var method = type?.GetMethod(family == HoPmxMaterialFamily.Hair ? "SyncSurfaceMode" : "SyncMaterial",
                     BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Material) }, null);
                 if (method == null || method.ReturnType != typeof(void))

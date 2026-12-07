@@ -92,29 +92,32 @@ namespace Hollow.HoUnityTools.MmdMotion
                 foot.targetIk.Target.position = targetSpace.TransformPoint(foot.targetRestPosition +
                     (sourceSpace.InverseTransformPoint(foot.sourceIk.Effector.position) - foot.sourceRestPosition) * translationScale);
                 Quaternion footRotation = foot.targetIk.Effector.rotation;
-                TransferPoleBend(foot, targetSpace.rotation * sourceInverse);
+                bool hasReferencePole = TransferPoleBend(foot, targetSpace.rotation * sourceInverse);
                 // FK and the pole both describe this complete reference sample.
                 // Filtering against a previous interactive IK plane makes a
                 // timeline seek depend on which frames were visited beforehand.
                 foot.targetIk.ResetTemporalState();
-                foot.targetIk.SolveNow(suppressAutomaticUpdate: true);
+                if (hasReferencePole)
+                    foot.targetIk.SolveRetargetedLegNow();
+                else
+                    foot.targetIk.SolveNow(suppressAutomaticUpdate: true);
                 foot.targetIk.Effector.rotation = footRotation;
             }
         }
 
-        private static void TransferPoleBend(Foot foot, Quaternion sourceToTarget)
+        private static bool TransferPoleBend(Foot foot, Quaternion sourceToTarget)
         {
             if (foot.targetIk.Pole == null || foot.sourceIk.Links.Count != 2 ||
-                foot.targetIk.Links.Count != 2) return;
+                foot.targetIk.Links.Count != 2) return false;
             HoIkConstraint.Link hinge = foot.sourceIk.Links[0];
             Transform sourceKnee = hinge.bone, sourceRoot = foot.sourceIk.Links[1].bone;
             Transform targetKnee = foot.targetIk.Links[0].bone, targetRoot = foot.targetIk.Links[1].bone;
             if (sourceKnee == null || sourceRoot == null || targetKnee == null ||
-                targetRoot == null || foot.targetIk.Effector == null) return;
+                targetRoot == null || foot.targetIk.Effector == null) return false;
 
             Vector3 sourceAxis = foot.sourceIk.Effector.position - sourceRoot.position;
             Vector3 targetAxis = foot.targetIk.Target.position - targetRoot.position;
-            if (sourceAxis.sqrMagnitude < 1e-10f || targetAxis.sqrMagnitude < 1e-10f) return;
+            if (sourceAxis.sqrMagnitude < 1e-10f || targetAxis.sqrMagnitude < 1e-10f) return false;
             Vector3 sourceBend = Vector3.ProjectOnPlane(sourceKnee.position - sourceRoot.position, sourceAxis);
             if (sourceBend.sqrMagnitude < sourceAxis.sqrMagnitude * 1e-8f)
             {
@@ -129,17 +132,18 @@ namespace Hollow.HoUnityTools.MmdMotion
                 }
                 else sourceBend = Vector3.ProjectOnPlane(sourceRoot.forward, sourceAxis);
             }
-            if (sourceBend.sqrMagnitude < 1e-10f) return;
+            if (sourceBend.sqrMagnitude < 1e-10f) return false;
 
             // Transfer the bend frame, not an absolute knee point. Different
             // segment proportions can put a mapped source knee on the target
             // hip/ankle axis and make the projected Pole reverse by 180 degrees.
             Quaternion swing = Quaternion.FromToRotation(sourceToTarget * sourceAxis, targetAxis);
             Vector3 bend = Vector3.ProjectOnPlane(swing * (sourceToTarget * sourceBend), targetAxis);
-            if (bend.sqrMagnitude < 1e-10f) return;
+            if (bend.sqrMagnitude < 1e-10f) return false;
             float length = Vector3.Distance(targetRoot.position, targetKnee.position) +
                 Vector3.Distance(targetKnee.position, foot.targetIk.Effector.position);
             foot.targetIk.Pole.position = targetRoot.position + bend.normalized * length;
+            return true;
         }
     }
 }
