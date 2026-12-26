@@ -1,6 +1,6 @@
 # HoFBX 角色装配
 
-[功能手册](index.md) · [Blender 导出与命名](https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/1-HoFBX角色装配) · [服装与约束](rig.md) · [动画复用](motion.md)
+[功能手册](index.md) · [Blender 导出与命名](https://github.com/HollowAmeChan/HoTools/blob/main/Documentation~/13-工作流/1-HoFBX角色装配.md) · [服装与约束](rig.md) · [动画复用](motion.md)
 
 **入口**　选中模型后打开 `HoUnityTools → HoFBX导入处理`，也可从 Project 的 `Assets → HoUnityTools` 进入。窗口扫描 FBX 同级的 `HoFBX/`，可重新扫描或显式指定 JSON。首次只勾选 Humanoid。
 

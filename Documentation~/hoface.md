@@ -1,6 +1,6 @@
 # HoFace 制作、联调与角色驱动
 
-[功能手册](index.md) · [Blender 表情与面捕](https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/3-HoFace表情与面捕) · [HoFaceStudio 源码](https://github.com/HollowAmeChan/HoUnityTools/tree/master/Tools~/HoFaceStudio) · [Warudo](warudo.md)
+[功能手册](index.md) · [Blender 表情与面捕](https://github.com/HollowAmeChan/HoTools/blob/main/Documentation~/13-工作流/3-HoFace表情与面捕.md) · [HoFaceStudio 源码](https://github.com/HollowAmeChan/HoUnityTools/tree/master/Tools~/HoFaceStudio) · [Warudo](warudo.md)
 
 Blender 提供形态键和命名。Studio 与 Unity 共用 Value / IR 求值核心。两份规则独立于模型 FBX，角色改名或换网格后需要重新核对目标键。
 

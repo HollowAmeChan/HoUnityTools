@@ -6,7 +6,7 @@
 
 | 来源 | Unity 对象与职责 |
 | --- | --- |
-| [HoBody 或既有 Action](https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/4-动作与相机) | Blender 端完成动捕重定向和采样。动画 FBX 在 Unity 复用角色主 Avatar。骨架命名、T-Pose 与形态键路径决定能否复用。接收端不直接读取 HoBody 录制 JSONL。 |
+| [HoBody 或既有 Action](https://github.com/HollowAmeChan/HoTools/blob/main/Documentation~/13-工作流/4-动作与相机.md) | Blender 端完成动捕重定向和采样。动画 FBX 在 Unity 复用角色主 Avatar。骨架命名、T-Pose 与形态键路径决定能否复用。接收端不直接读取 HoBody 录制 JSONL。 |
 | `.hocamera` | 自动导入为 `HoCameraAsset`，附带一个 AnimationClip。HoCamera 组件可应用首帧快照、指定帧或按资产帧率播放。 |
 | 动作 `.vmd` | 导入为 `HoVmdAnimation`，在 Motion Player 上绑定骨骼、表情与 IK 开关。 |
 | 相机 `.vmd` | 用 Camera Player 读取 MMD 镜头轨道。可以与角色播放器独立配置。 |

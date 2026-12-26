@@ -1,6 +1,6 @@
 # HoUnityTools 功能手册
 
-[安装与配套](packages.md) · [常见故障](diagnostics.md) · [版本变化](changes.md) · [HoTools 跨端手册](https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/)
+[安装与配套](packages.md) · [常见故障](diagnostics.md) · [版本变化](changes.md) · [HoTools 跨端手册](https://github.com/HollowAmeChan/HoTools/blob/main/Documentation~/13-工作流/index.md)
 
 这份手册随 Unity 包分发。按**输入资产、目标组件或交付格式**定位功能。菜单位于 `HoUnityTools`，组件位于 `Add Component → HoUnityTools`。包内链接可离线阅读。源码工作流与桌面工具另有仓库入口。
 

@@ -27,7 +27,7 @@ Project 选中 `.pmx` 使用原生 Inspector。导入器读取 PMX 2.0 / 2.1，�
 
 ## FBX 描边顶点色
 
-[Blender 描边导出](https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/5-描边与贴图) 将切线空间方向写入 RGB，宽度修正写入 A。以 Blender 结果为准时保留顶点色、三角划分、UV 和切线。**材质必须实际读取对应通道。**
+[Blender 描边导出](https://github.com/HollowAmeChan/HoTools/blob/main/Documentation~/13-工作流/5-描边与贴图.md) 将切线空间方向写入 RGB，宽度修正写入 A。以 Blender 结果为准时保留顶点色、三角划分、UV 和切线。**材质必须实际读取对应通道。**
 
 FBX 原生 Inspector 的「烘焙 lilToon 描边顶点色」默认关闭。打开后导入器重写整组 Float32 RGBA，原顶点色会被覆盖。先检查法线、切线及三角形或四边形拓扑。若网格同时把顶点色用于遮罩，应先规划通道归属。重烘焙不会自动改变材质的描边模式。
 
