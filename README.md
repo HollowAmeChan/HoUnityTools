@@ -7,7 +7,7 @@ HoUnityTools 是一套 **Unity 角色制作与演出工具**。它接收 [HoTool
 <p>
 <a href="docs/README.md">
   <picture>
-    <source media="(max-width: 680px)" srcset="docs/readme~/unity-pipeline-compact.svg">
+    <source media="(max-width: 1080px)" srcset="docs/readme~/unity-pipeline-compact.svg">
     <img width="100%" src="docs/readme~/unity-pipeline.svg" alt="Unity 角色工作流。HoFBX 装配 Avatar、约束与修型，VMD 驱动人型动作和镜头，HoFace 处理 VTS 表情。快速渲染输出 MP4 或 PNG 序列，FastBuild 将角色 Prefab 构建为 Warudo Mod。">
   </picture>
 </a>
@@ -27,7 +27,7 @@ HoUnityTools 是一套 **Unity 角色制作与演出工具**。它接收 [HoTool
 
 | HoFBX 数据 | Unity 写入位置与用途 |
 | --- | --- |
-| **[人型映射][assembly]**<br>Humanoid | `_humanoid.json` 写入 FBX 的 `ModelImporter`，按 T-Pose 标定生成 Avatar，供后续[人型动作 FBX][motion]复用。 |
+| **[人型映射][assembly]**<br>Avatar | `_humanoid.json` 写入 FBX 的 `ModelImporter`，按 T-Pose 标定生成 Avatar，供后续[人型动作 FBX][motion]复用。 |
 | **[骨骼约束][ir]**<br>IR v4 | `_constraint.json` 记录辅助骨约束与 copyR。可选 Unity 内置、HoAux Rig 或 VRC 后端。应用前可查近似和跳过项。 |
 | **[骨骼集合][bones]**<br>Scene | `_collection.json` 交给 `HoBoneRenderer`，在 Scene 视图按组显示骨骼，便于检查主骨和辅助骨的相对位置。 |
 | **[姿态修型][clothes]**<br>BS v5 | `_bs_corrective.json` 配合 FBX 内的 BlendShape，在 HoAux 求值后驱动身体和服装网格。重导只替换同一来源的规则。 |
