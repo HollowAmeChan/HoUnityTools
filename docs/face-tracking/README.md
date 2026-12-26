@@ -1,10 +1,8 @@
-﻿# 面捕
+﻿# 面捕研发资料
 
-> **当前主线（2026-11-03）**：[HoFaceStudio](../../Tools~/HoFaceStudio/README.md) 编辑 value / IR 并承担默认制作求值；Blender HoFace 接收最终权重，Unity HoFaceStudioRawInput 接收 raw，Warudo 角色组件执行正式 value + IR。旧 Unity 面捕编辑/调试链已退役。
->
-> 当前使用入口见 [VTS 角色组件使用](../guides/VTS_CHARACTER_COMPONENTS.md)，现有架构边界见 [VTS 角色组件架构](VTS_COMPONENT_ARCHITECTURE.md)。旧的 Warudo 参数处理节点、HoFace 控制求解节点和 HoFT AssetBundle 仅在归档中保留。
+[当前使用手册](../../Documentation~/hoface.md) · [Studio 自动化](../../.agents/skills/hoface-studio/SKILL.md) · [研发索引](../README.md)
 
-面捕主线是 **VTS / iPhone 原始输入 → 中间层 → 面部控制器与语义输出 → Unity / Warudo**。新实现先看上面的组件架构；旧流水线、控制器与参数文档用于维护和迁移。
+HoFaceStudio 编辑并求值 Value / IR。Blender 接收预览权重，Unity 由 HoFaceStudioRawInput 接收 raw，Warudo 角色组件在运行时求值。实现和迁移边界见 [VTS 角色组件架构](VTS_COMPONENT_ARCHITECTURE.md)。旧 Unity 编辑链、参数处理节点、控制求解节点及 HoFT AssetBundle 的资料用于追溯与迁移。
 
 ## 规范与工具
 

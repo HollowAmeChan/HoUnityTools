@@ -1,5 +1,7 @@
 ﻿# BIRP Scene MSAA —— Scene 视图的多重采样开关
 
+> [当前功能手册](../../Documentation~/editor.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
 面向旧版 Unity 的 Built-in 工程。**Unity 6 不注册本功能的按钮、Overlay、菜单或渲染回调。**
 
 * **菜单**：`HoUnityTools/BIRP Scene MSAA`（勾选状态就是开关状态）

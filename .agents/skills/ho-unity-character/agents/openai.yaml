@@ -1,0 +1,4 @@
+interface:
+  display_name: "角色装配与演出"
+  short_description: "核对 HoFBX 装配、PMX 材质和 VMD 角色适配，定位姿态与表情冲突。"
+  default_prompt: "使用 $ho-unity-character 核对这套角色换装后出现的屈肘修型问题，列出需要对照的导出文件和 Unity 组件。"

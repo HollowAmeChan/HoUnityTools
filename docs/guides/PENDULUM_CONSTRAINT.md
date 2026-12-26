@@ -1,5 +1,7 @@
 ﻿# 摆锤约束设计与验证
 
+> [当前功能手册](../../Documentation~/rig.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
 ## 适用范围
 
 摆锤约束（`HoUnityTools/Constraints/Ho Pendulum Constraint`）把锚点的运动解算成一组摆锤参数，再通过绑定写到材质属性、Shader 全局、UnityEvent 或另一个 Transform。

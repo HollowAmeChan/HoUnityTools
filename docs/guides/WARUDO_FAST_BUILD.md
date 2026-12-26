@@ -1,5 +1,7 @@
 ﻿# Warudo FastBuild 设计与验证
 
+> [当前功能手册](../../Documentation~/warudo.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
 ## 适用范围
 
 FastBuild 面向一个已经在 Unity 中完成配置的角色 Prefab。它只负责准备可交给 Warudo SDK 的临时 Mod 目录，然后调用 UMod 官方构建入口；它不是 Warudo 的 `Setup Character` 替代品，也不创建蓝图或 Plugin 资产。

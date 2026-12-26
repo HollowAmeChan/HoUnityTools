@@ -1,0 +1,4 @@
+interface:
+  display_name: "HoFaceStudio 联调"
+  short_description: "用本机命令接口核对 Value 与 IR、录样回放、表情输出和预览状态。"
+  default_prompt: "使用 $hoface-studio 从当前 Studio 文档的输入和输出查找目标形态键不响应的原因，先做只读诊断。"

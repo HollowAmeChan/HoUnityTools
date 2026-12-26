@@ -1,6 +1,8 @@
 # VMD 动作播放与骨骼绑定
 
-组件入口：**Add Component → HoUnityTools → MMD → VMD Motion Player**。导入检查和绑定工具入口统一在 **HoUnityTools → MMD → 角色绑定与表情检查**，或直接选中 `.vmd` 使用中文导入面板。
+> [当前功能手册](../../Documentation~/motion.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
+组件入口：**Add Component → HoUnityTools → MMD → VMD Motion Player**。导入检查和绑定工具入口统一在 **HoUnityTools → MMD → VMD 轨道与表情检查**，或直接选中 `.vmd` 使用中文导入面板。
 
 ## WTD 的配置顺序
 

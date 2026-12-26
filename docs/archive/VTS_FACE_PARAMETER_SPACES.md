@@ -56,7 +56,7 @@ lipRaise = mouthUpperUp_L + mouthUpperUp_R
 
 这里还有模型映射这一步：旧官方样例实际为 `MouthSmile 0…1 → ParamMouthForm −1…1`，因此**在这份样例内**可写 `Form = 2×MouthSmile − 1`。
 它同时把 Press 从±1.3映射到±1，把Funnel输入0…0.7映射到模型配置端点−1…1。
-这些是具体样例的校准，不是所有模型通用的阈值。[样例文件审计](../../.research/vts-creator-workflow/official-sample-audit.json)
+这些是具体样例的校准，不是所有模型通用的阈值。样例文件审计（本地研究附件 `.research/vts-creator-workflow/official-sample-audit.json`，未随仓库发布）
 
 为自己的树定值域时，应明确写出每根轴的**中性、两端含义和映射曲线**，之后所有矩阵用同一份约定。
 例如可用Form −1…1、Open 0…1；但不能把VB的 `MouthSmile` 值未经映射直接塞进以0为中性的Form树。
@@ -204,7 +204,7 @@ VoiceSilence是接管/回退信号；时间、新鲜度、开关也属于控制�
 ```text
 空间：左眼睑
 X参数：Ho/Drive/Lid/Left/BlinkWide
-X来源：eyeBlinkLeft − 3.9·eyeSquintLeft − 0.06 − eyeWideLeft（去污后的闭合量；2026-09-28 深夜实测，见[控制器 §5.7.35](../VTS_HQ_CONTROLLER.md)）
+X来源：eyeBlinkLeft − 3.9·eyeSquintLeft − 0.06 − eyeWideLeft（去污后的闭合量；2026-09-28 深夜实测，见[控制器 `5.7.35](../VTS_HQ_CONTROLLER.md)）
 X含义：−1睁大，0中性，+1闭眼
 Y参数：Ho/Drive/Lid/Left/Form
 Y来源：clamp((eyeSquintLeft − 0.05)/0.05) × 睁眼门(门在去污后的 BlinkWide 上) − clamp(−Mouth/Form)（_1 苦 / 0 / +1 笑眼）

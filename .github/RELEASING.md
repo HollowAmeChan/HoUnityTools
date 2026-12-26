@@ -18,10 +18,9 @@
 选择 **Install package from tarball**（旧版 **Add package from tarball**）。不要将
 GitHub 自动附带的 Source code 压缩包当作安装包。
 
-HoShader 的各模块分别打包，按项目使用的渲染管线选装。先安装项目需要的 HoURP / Config，
-再安装材质和扩展；ZMD Viewer 应搭配同次 HoShader Release 的 ZMD URP 模块。
-lilToon 与 lilToon-Ho 额外提供 `.unitypackage`，适合 Assets 导入。
-同一个包只选一种安装方式；两份 lilToon 包名与 GUID 相同，只能安装其中一个。
+主线项目先准备 SRP Core 17.3.0，显式安装 HoUrpConfig17.0.3 和 HoUrp17.3.0，再按需安装
+HoShader 的材质、扩展与 HoLive。HoUnityTools 的 PMX 导入按实际材质槽选择模块。
+同一个包在项目中保留一个来源，配套关系见[当前手册](../Documentation~/index.md)。
 
 ## 查看和对齐版本
 
@@ -33,7 +32,7 @@ lilToon 与 lilToon-Ho 额外提供 `.unitypackage`，适合 Assets 导入。
 Git URL 安装请锁定 Release 标签（`#v日期号`，保留原本的 `?path=`）；Git 源码里的
 JSON 仍为 `dev`，版本窗口会另列 Git 修订值，请以锁定标签和 commit 核对。
 
-日期号是独立的 Ho 发布版本。`package.json.version` 保留 URP / lilToon 等原始 SemVer，
+日期号是独立的 Ho 发布版本。`package.json.version` 保留 各模块的原始 SemVer，
 依赖版本也不修改；它不是 Ho 日期发布号。同日号只能标识发布批次，不自动保证模块间兼容。
 
 Release 同时提供 `release-manifest.json`（源提交、所有模块及依赖、文件 SHA-256）和
@@ -55,3 +54,10 @@ GitHub Actions 从触发提交的干净 checkout 构建。包目录清单在 `.g
 共享脚本和合约测试在相关仓库内各保存一份，以便独立发布，不依赖另一个仓库的未锁定分支。
 
 每个包还记录内容 `content_sha256`，可区分同一基准提交上的本地修改。
+
+## 文档交付检查
+
+[现行手册](../Documentation~/index.md)与[研发资料](../docs/README.md)分开维护。
+[技能入口](../AGENTS.md)和 `.agents/skills/` 随 Git 仓库维护。每个安装模块的 `Documentation~/index.md` 和其本地引用随安装包交付。
+`.github/tests/test_documentation.py` 随发布测试执行，核对可发现的技能、手册和安装包过滤后的链接。
+试打包后应再对照 `SHA256SUMS.txt`、`release-manifest.json` 和包内的 `version_info.json` 检查文件与来源。

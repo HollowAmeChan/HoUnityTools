@@ -71,14 +71,14 @@ Illegal Namespace References = '1', Illegal Type References = '1', Illegal Membe
 1. 显示文件名就**自己按分隔符切**（`LastIndexOf('/')` / `LastIndexOf('\\')`）；真要读写文件走插件的沙箱
    API（`Plugin.PersistentData`，我们的 `HoFaceProfileStore` 就是这条路）。
 2. **本地 `compile-check.ps1` 的 lint 名单加上 `System\.IO\b`**（连同 `System.Reflection` 一族、`GetType()`、
-   `Activator.`、`DllImport` 等，见 [`compile-check.ps1`](../../../../Unity_Project/BreakWarudo/Assets/HoWarudoModTests/tools/compile-check.ps1) 的 `$bannedPatterns`）——
+   `Activator.`、`DllImport` 等，见 本地验证工程脚本 `compile-check.ps1` 的 `$bannedPatterns`）——
    加完做了正负两个样本的自测：真代码行命中、注释行不命中（lint 会先剥注释与字符串）。
 
 > 附一条从这次报告里顺出来的结论：报告里 `Illegal Assembly Reference = '0'`，被点名的只有 `System.IO`，
 > 也就是说 **`UnityEngine.AssetBundle`（控制器模式要用）没有被安全校验拦** —— 这条 ❓ 有答案了；
 > ✅ **运行期行为后来也全验过了**：走插件沙箱 `ReadFileBytes` + `AssetBundle.LoadFromMemory`、
-> 在隐藏影子上跑真 `AnimatorController`、`GetBlendShapeWeight` 采回来 —— 整条通（见 `FACE_TRACKING_WARUDO_ROUTE.md` §2.0.2）。
-> ⚠️ 口径已变：**不再是 `LoadFromFile` + 绝对路径**，改成沙箱文件名（原因见 mod `README.md` §1.1.2 的路径口径）。
+> 在隐藏影子上跑真 `AnimatorController`、`GetBlendShapeWeight` 采回来 —— 整条通（见 `FACE_TRACKING_WARUDO_ROUTE.md` `2.0.2）。
+> ⚠️ 口径已变：**不再是 `LoadFromFile` + 绝对路径**，改成沙箱文件名（原因见 mod `README.md` `1.1.2 的路径口径）。
 
 ### 4.1 现场什么样（2026-09-25 实测，一次就够记住）
 
@@ -128,7 +128,7 @@ BUILD FAILED!
 `Graph.GetInputDataConnections(this)` 给的 `DataConnection.OutputPort` 本身就是 `Warudo.Core.Graphs.DataOutputPort`，
 上面挂着 **`public Func<Object> ComputedValue`**（`Node.GetDataOutputPort(key)` 也能按口名拿到同一个）。
 `port.ComputedValue()` 一行就是那个口这一帧的值 —— 纯调用，安全校验无感。
-这是本次把反射方案整个换掉的落点（见 [从蓝图里取证](WARUDO_INSPECTION.md) §8）。
+这是本次把反射方案整个换掉的落点（见 [从蓝图里取证](WARUDO_INSPECTION.md) `8）。
 
 ### 4.2 ⚠️ 别拿 `Trivial.CodeSecurity` 的默认规则集当"本地验证器"（它会误报）
 
@@ -148,7 +148,7 @@ BUILD FAILED!
 拿它当门禁会把能过真机的代码判死。要确认某个 API 合不合法，只有两条路：
 **看官方 mod 有没有在用**（`System.Net.Sockets` 就是这么确认的：官方 VMC/OSC 插件在用），或者**真机构建一次**
 （报错会点名到 IL 偏移）。⚠️ 顺带记一笔：`UnityEngine.AssetBundle` 的**审查**问题已经由一次真机构建回答
-（报告里 Assembly=0，只报了别的东西，见 §4.3）—— 本地那套规则问不出来，但它没被拦。
+（报告里 Assembly=0，只报了别的东西，见 `4.3）—— 本地那套规则问不出来，但它没被拦。
 
 ## 5. asmdef 与工作区目录
 

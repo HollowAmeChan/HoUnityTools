@@ -1,5 +1,7 @@
 ﻿# Ho CombineArmature
 
+> [当前功能手册](../../Documentation~/rig.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
 在独立的衣服 FBX 与本体骨架之间装配骨骼。组件与处理器分别位于独立的 Runtime / Editor 程序集，只依赖 Unity；不依赖 VRC SDK、MA、NDMF、URP 或 Input System。
 
 ## 摆放与使用

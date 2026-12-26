@@ -1,45 +1,28 @@
-﻿# HoUnityTools 文档
+﻿# HoUnityTools 研发资料
 
-按功能查使用说明，按症状查排错记录。面捕的结构、参数和历史记录有单独入口。
+[当前功能手册](../Documentation~/index.md) · [AI 任务入口](../AGENTS.md) · [主线仓库目录约定](repository-layout.md)
 
-## 按任务查找
+这里保留设计依据、实现细节、验证记录和历史契约。查当前菜单、版本依赖、输入与交付格式，请从随包手册进入。工作记录中的旧组件名、候选方案和测量值对应各页注明的实现与样本。
 
-| 想做什么 | 从这里开始 |
+## 按证据查找
+
+| 需要核对 | 记录 |
 | --- | --- |
-| 直接导入 PMX 场景并提取 Ho lilToon 材质 | [Ho PMX 场景导入](guides/PMX_SCENE_IMPORT.md) |
-| 在 FBX 导入时烘焙 lilToon 描边修正顶点色 | [FBX 描边顶点色烘焙](guides/FBX_OUTLINE_VERTEX_COLORS.md) |
-| 给角色安装独立衣服、合并或约束骨架 | [Ho CombineArmature](guides/COMBINE_ARMATURE.md) |
-| 使用跟随、摆锤、眨眼、注视约束 | [功能指南：角色约束](guides/README.md#角色约束) |
-| 预览动画、调整播放速度、截图或离线录制 | [功能指南：动画与录制](guides/README.md#动画与录制) |
-| 把角色导出给 Warudo | [Warudo FastBuild](guides/WARUDO_FAST_BUILD.md) |
-| 使用或维护面捕工具 | [面捕入口](face-tracking/README.md) · [新 VTS 角色组件架构](face-tracking/VTS_COMPONENT_ARCHITECTURE.md) |
-| 排查面捕、资产引用、Unity 时序或打包问题 | [排错索引](pitfalls/README.md) |
-| 排查 VRChat 组件白名单或播放调参回写 | [VRC 构建组件](pitfalls/VRC_BUILD_COMPONENT_WHITELIST.md) · [播放调参回写](pitfalls/PLAYMODE_VALUE_ROUNDTRIP.md) |
-| 修改 Inspector 界面 | [编辑器 UI 设计约定](guides/EDITOR_UI_SYSTEM.md) |
-| 查询实现方案的比较与验证边界 | [调查记录](research/README.md) |
+| 组件职责、序列化、导入选项和 Inspector 实现 | [专题记录](guides/README.md) · [编辑器 UI 约定](guides/EDITOR_UI_SYSTEM.md) |
+| HoFace 制作端、运行端及旧规格的变迁 | [面捕研发索引](face-tracking/README.md) · [Value 与 IR 架构](face-tracking/HOFACE_VALUE_IR_ARCHITECTURE.md) · [VTS 角色组件](face-tracking/VTS_COMPONENT_ARCHITECTURE.md) |
+| 已复现的 Unity 时序、资产引用与构建问题 | [排错记录](pitfalls/README.md) · [VRC 组件白名单](pitfalls/VRC_BUILD_COMPONENT_WHITELIST.md) · [播放调参回写](pitfalls/PLAYMODE_VALUE_ROUNDTRIP.md) |
+| 方案比较、源码调查和尚未确认的假设 | [调查记录](research/README.md) · [测量资料](measurements/README.md) |
+| 旧阶段决策、进度、验收快照和迁移来源 | [历史索引](archive/README.md) · [决策原文](DECISIONS.md) · [旧控制器](VTS_HQ_CONTROLLER.md) · [2026-10-24 入口快照](archive/DOCS_INDEX_BEFORE_2026-10-24.md) |
 
-FBX 导入工具与通用动画轨道工具目前没有独立的完整使用指南；相关实现分别在 [FBX 导入工具](../Editor/HoFbxImport/) 和 [动画工具](../Editor/AnimationTools/)。
+面捕旧规格及机器可读词表保留固定路径，见[规范与工具](face-tracking/README.md#规范与工具)。对外能力以[当前面捕手册](../Documentation~/hoface.md)为准。
 
-## 文档分工
+## 维护与验证
 
-| 位置 | 内容 |
-| --- | --- |
-| [guides/](guides/README.md) | 各功能的使用、实现说明、限制和验证结果 |
-| [face-tracking/](face-tracking/README.md) | 面捕主题导航，连接流水线、控制器、轴、参数和作者工具 |
-| [pitfalls/](pitfalls/README.md) | 已遇到的问题：症状、原因、处理办法 |
-| [research/](research/README.md) | 方案比较、源码调查、尚未定位或尚未验证的结论 |
-| [archive/](archive/README.md) | 旧方案、阶段进度、验收快照与整理记录 |
+- 设计与验收分别写清前提、样本、版本和未验证项。实现落地后同步修改对应手册、入口和技能引用。
+- 迁移带 Unity 引用的资料时保留原 `.meta` 与 GUID。可复用的协议和调用示例跟随对应的 [Skill](../AGENTS.md)，工作目录只记录设计与验证。
+- `docs/**/*.md` 使用带 BOM 的 UTF-8，详见[编码约定](pitfalls/DOCS_ENCODING.md)。提交前从仓库根运行[本地链接检查](../Tools~/Documentation/README.md)与[发布检查](../.github/RELEASING.md)。
 
-面捕规范的固定路径仍保留在本目录：`PIPELINE.md`、`CONTROLLER.md`、`AXES.md`、`PARAMETERS.md`、`FACE_TRACKING_DYNAMIC_PARAMETERS.md` 和机器可读词表。入口见 [面捕文档表](face-tracking/README.md#规范与工具)。
-
-历史决策原文 [DECISIONS.md](DECISIONS.md) 保留原路径和小节编号；[VTS_HQ_CONTROLLER.md](VTS_HQ_CONTROLLER.md) 与 [measurements/README.md](measurements/README.md) 保留为旧引用的导航入口。
-
-## 阅读与维护
-
-- 支持范围和验证结果以各页明确标出的版本、日期及复现入口为准；历史进度不自动成为当前验收结论。
-- 同一项规则集中维护在对应主题文档；入口只负责导航，不再重复参数表、公式和逐轴验收日志。
-- 移动 Unity 包内文档时同时移动 `.meta`，保留 GUID，并更新引用它的 Markdown 链接。
-- `docs/**/*.md` 使用带 BOM 的 UTF-8；编码处理见 [文档与编码](pitfalls/DOCS_ENCODING.md)。
-- 提交前运行 [本地链接检查](../Tools~/Documentation/README.md)：`python Tools~/Documentation/check-links.py`。
-
-本轮整理前的入口全文保存在 [2026-10-24 旧入口快照](archive/DOCS_INDEX_BEFORE_2026-10-24.md)，其中的用户约定和旧待办可继续追溯。
+```sh
+python Tools~/Documentation/check-links.py
+python -m unittest discover -s .github/tests -v
+```

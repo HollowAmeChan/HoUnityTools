@@ -5,10 +5,10 @@
 HoUnityTools 是一套 **Unity 角色制作与演出工具**。它接收 [HoTools][blender] 从 Blender 导出的骨架、约束、姿态修型和镜头，也能直接处理 PMX 场景与 VMD 动作。装配好的角色可以在 Unity 中接入面捕、录制画面，或打包成 Warudo Mod。
 
 <p>
-<a href="docs/README.md">
+<a href="Documentation~/index.md">
   <picture>
-    <source media="(max-width: 1080px)" srcset="docs/readme~/unity-pipeline-compact.svg">
-    <img width="100%" src="docs/readme~/unity-pipeline.svg" alt="Unity 角色工作流。HoFBX 装配 Avatar、约束与修型，VMD 驱动人型动作和镜头，HoFace 处理 VTS 表情。快速渲染输出 MP4 或 PNG 序列，FastBuild 将角色 Prefab 构建为 Warudo Mod。">
+    <source media="(max-width: 1080px)" srcset="Documentation~/images/unity-pipeline-compact.svg">
+    <img width="100%" src="Documentation~/images/unity-pipeline.svg" alt="Unity 角色工作流。HoFBX 装配 Avatar、约束与修型，VMD 驱动人型动作和镜头，HoFace 处理 VTS 表情。快速渲染输出 MP4 或 PNG 序列，FastBuild 将角色 Prefab 构建为 Warudo Mod。">
   </picture>
 </a>
 </p>
@@ -16,6 +16,12 @@ HoUnityTools 是一套 **Unity 角色制作与演出工具**。它接收 [HoTool
 **换曲时可以保留角色适配。** [VMD Sequence Player][sequence] 在参考 PMX 骨架上解算足部 IK，再把动作重定向到 Humanoid 角色。动作、表情、镜头和 BGM 可整组替换。对于已装配修型的 HoFBX 角色，`HoBsCorrective` 仍按肘关节的最终姿态驱动衣袖修型。
 
 ## 近期更新
+
+- **[HoFaceStudio · ARKit 52][vts]**　内置直出和 Fixed 两套可编辑预设。Fixed 将双侧 eyeSquint 与 noseSneer 输入归零，保留全部 52 个目标。切换预设时保留已经编辑的副本。
+- **[HoFBX 约束][ir]**　预览按需计算并复用结果。导出端修正对象轴后，确认静置参考一致的局部 Copy Rotation 仍可在 HoAux Rig 中执行。
+- **[VMD 重定向][vmd]**　参考骨架的弯曲方向可传递到目标腿的 Pole，减少腿部扭转。已有角色适配可继续用于不同曲目。
+
+## 材质与控制
 
 - **[PMX 材质分配][pmx-src]**　新导入默认使用 Ho Specialized URP。按材质名和 `[ho:Hair]` 等标记区分服装、头发、皮肤、眼睛与环境，也可逐槽覆盖。已有模型沿用原配置。
 - **[阴影响应曲线][shadow]**　`HoShader → Shadow Response Curves` 把四条曲线烘焙为 `1024 × 1` 的线性 RGBAHalf 查找表。调曲线时原位更新贴图，已引用它的材质无需重新绑定。
@@ -51,7 +57,7 @@ HoUnityTools 是一套 **Unity 角色制作与演出工具**。它接收 [HoTool
 
 - **[PMX 场景与姿态][pmx]**　PMX 2.0 / 2.1 原生 Inspector 支持相对贴图、透明分类、Ray 材质读取和 `.mat` 提取。主资产是静态模型。角色可另行提取带蒙皮、表情、追加骨和 IK 的[无物理姿态 Prefab][pmx-rig]。
 - **[VMD 轨道与 IK][vmd]**　动作与相机可独立播放。**MMD → VMD 轨道与表情检查** 可定位缺失和冲突的表情映射。[Ho IK][ik] 支持双节铰链、CCD、Pole 和局部限位。[生成序列配置][seq-builder]会停用场景原相机、角色面捕和骨骼显示组件，建议使用独立演出场景。
-- **[lilToon 描边][outline]**　沿用 Blender 写入的顶点色，RGB 保存切线空间方向，A 修正宽度。也可在 [FBX Inspector][bake] 重烘焙，需法线和切线，默认关闭，开启后覆盖原顶点色。
+- **[FBX 描边顶点色][outline]**　沿用 Blender 写入的顶点色，RGB 保存切线空间方向，A 修正宽度。也可在 [FBX Inspector][bake] 重烘焙，需法线和切线，默认关闭，开启后覆盖原顶点色。
 - **[动画预览][preview]**　无需 Animator Controller，直接播放、拖帧和单帧步进。开关动画生成器可为 BlendShape、物体和组件批量生成 On / Off 动画。[轨道处理 API][clip-api] 可剥离非 Float 曲线，会直接改写 `.anim` 文件。
 - **[动态约束][constraints]**　跟随、漂浮、摆锤、弹簧、眨眼与头眼注视。[摆锤输出][pendulum]可驱动 Transform、材质属性或事件，例如用容器倾角控制液面。
 - **[播放与调试][speed]**　播放倍率预设、Scene 与 Game 相机同步、Built-in 管线的 [Scene MSAA][msaa]。可将 Play 模式下的 [PhysBone / Collider 数值][pb]写回原组件并保留对象引用。装有 NDMF 时，[VRChat 构建清理][vrc]会从构建副本移除骨骼显示与约束导入标记。
@@ -61,57 +67,60 @@ HoUnityTools 是一套 **Unity 角色制作与演出工具**。它接收 [HoTool
 从 [GitHub Releases][download] 下载 `com.hollow.hounitytools-*.tgz`，用 **Package Manager → Install package from tarball** 安装。常用面板在 `HoUnityTools` 菜单，组件在 `Add Component → HoUnityTools`。通过 **HoUnityTools → Ho 渲版本信息** 核对[日期版本与源提交][release]。
 
 - **Unity 工程**　[包清单][manifest]声明 Unity 2021.3.18f1。当前[编辑器程序集][editor]直接引用 URP，VMD 序列生成器使用 URP 相机 API。仅安装工具包不会自动安装 URP 或材质包。
-- **Ho 渲染体系**　[HoUrp17.3.0][urp] 提供渲染管线，[HoUrpConfig17.0.3][urp-config] 提供 Shader 配置，[lilToon-URP-Extensions][extensions] 扩展光照、阴影、反射与后处理。PMX 的专用材质需另装 HoShader 对应模块（私有仓库），旧项目可沿用 [lilToon-Ho][toon]。
+- **Ho 渲染体系**　先显式安装 [HoURP Config][urp-config] 和 [HoURP][urp]。[HoShader][hoshader] 提供专用材质与 LWGUI，仓库内的 [HoUrpExtension][extension] 处理光照、阴影、透明和图层后处理。[HoLive][holive] 提供舞台器材和 JSON 编排。
 - **独立工具与 SDK**　[HoFaceStudio][studio] 是仓库内的 Windows 桌面工具，使用 .NET 10 SDK 单独构建，`.tgz` 不含桌面程序。FastBuild 需要已配置 Warudo SDK 和 UMod 的 Unity 工程。VRC 约束后端需要 VRChat SDK。
 
-[HoTools · Blender][blender] · [跨端工作流][flows] · [Unity 功能指南][guides] · [排错索引][pitfalls]
+[HoTools · Blender][blender] · [跨端工作流][flows] · [离线手册][guides] · [排错索引][pitfalls] · [研发资料][work] · [AI 技能][agents]
 
 [download]: https://github.com/HollowAmeChan/HoUnityTools/releases/latest
-[docs]: docs/README.md
+[docs]: Documentation~/index.md
 [flows]: https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/
-[history]: https://github.com/HollowAmeChan/HoUnityTools/commits/master/
+[history]: Documentation~/changes.md
 [blender]: https://github.com/HollowAmeChan/HoTools
-[sequence]: Runtime/MmdMotion/HoVmdSequencePlayer.cs
-[pmx-src]: Editor/PmxImport/HoPmxSpecializedMaterials.cs
-[shadow]: Editor/ShadowResponse/HoShadowResponseAsset.cs
-[transform]: docs/guides/TRANSFORM_CONSTRAINTS.md
+[sequence]: Documentation~/motion.md
+[pmx-src]: Documentation~/materials.md
+[shadow]: Documentation~/materials.md
+[transform]: Documentation~/rig.md
 [assembly]: https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/1-HoFBX角色装配
 [motion]: https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/4-动作与相机
-[ir]: docs/guides/RIG_CONSTRAINT_IR_V4.md
-[bones]: Runtime/BoneRenderer/HoBoneRenderer.cs
+[ir]: Documentation~/hofbx.md
+[bones]: Documentation~/hofbx.md
 [clothes]: https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/2-服装与修型
 [arm]: https://hollowamechan.github.io/HotoolsDoc-Quartz/05-骨骼工具/4-HoAux
-[combine]: docs/guides/COMBINE_ARMATURE.md
-[overwrite]: docs/HoBlendShapeOverwrite.md
+[combine]: Documentation~/rig.md
+[overwrite]: Documentation~/rig.md
 [facial]: https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/3-HoFace表情与面捕
 [studio]: https://github.com/HollowAmeChan/HoUnityTools/tree/master/Tools~/HoFaceStudio
-[vts]: docs/guides/VTS_CHARACTER_COMPONENTS.md
-[jelly]: docs/guides/VTS_JELLY_EYE.md
+[vts]: Documentation~/hoface.md
+[jelly]: Documentation~/hoface.md
 [body]: https://hollowamechan.github.io/HotoolsDoc-Quartz/08-动画/4-HoBody
-[capture]: docs/guides/QUICK_CAPTURE_PANEL.md
-[warudo]: docs/guides/WARUDO_FAST_BUILD.md
-[raw]: Runtime/FaceTracking/HoFaceStudioRawInput.cs
-[pmx]: docs/guides/PMX_SCENE_IMPORT.md
-[pmx-rig]: Editor/PmxImport/HoPmxCharacterExtraction.cs
-[vmd]: docs/guides/VMD_PLAYBACK.md
-[ik]: docs/MMD_VMD_IMPORT_AND_IK.md#hoikconstraint
-[seq-builder]: Editor/MmdMotion/HoVmdSequenceBuilder.cs
+[capture]: Documentation~/capture.md
+[warudo]: Documentation~/warudo.md
+[raw]: Documentation~/hoface.md
+[pmx]: Documentation~/materials.md
+[pmx-rig]: Documentation~/materials.md
+[vmd]: Documentation~/motion.md
+[ik]: Documentation~/motion.md
+[seq-builder]: Documentation~/motion.md
 [outline]: https://hollowamechan.github.io/HotoolsDoc-Quartz/13-工作流/5-描边与贴图
-[bake]: docs/guides/FBX_OUTLINE_VERTEX_COLORS.md
-[preview]: docs/guides/ANIMATION_CLIP_PREVIEW.md
+[bake]: Documentation~/materials.md
+[preview]: Documentation~/editor.md
 [clip-api]: Editor/AnimationTools/HoAnimationClipProcessor.cs
-[constraints]: docs/guides/README.md#角色约束
-[pendulum]: docs/guides/PENDULUM_CONSTRAINT.md
-[speed]: docs/guides/PLAY_SPEED_PANEL.md
-[msaa]: docs/guides/BIRP_SCENE_MSAA.md
-[pb]: docs/pitfalls/PLAYMODE_VALUE_ROUNDTRIP.md
-[vrc]: docs/pitfalls/VRC_BUILD_COMPONENT_WHITELIST.md
+[constraints]: Documentation~/rig.md
+[pendulum]: Documentation~/rig.md
+[speed]: Documentation~/editor.md
+[msaa]: Documentation~/editor.md
+[pb]: Documentation~/editor.md
+[vrc]: Documentation~/editor.md
 [release]: https://github.com/HollowAmeChan/HoUnityTools/blob/master/.github/RELEASING.md
 [manifest]: package.json
 [editor]: Editor/HoUnityTools.Editor.asmdef
 [urp]: https://github.com/HollowAmeChan/HoUrp17.3.0
 [urp-config]: https://github.com/HollowAmeChan/HoUrpConfig17.0.3
-[extensions]: https://github.com/HollowAmeChan/lilToon-URP-Extensions
-[toon]: https://github.com/HollowAmeChan/lilToon-Ho
-[guides]: docs/guides/README.md
-[pitfalls]: docs/pitfalls/README.md
+[guides]: Documentation~/index.md
+[pitfalls]: Documentation~/diagnostics.md
+[hoshader]: https://github.com/HollowAmeChan/HoShader/blob/main/Documentation~/index.md
+[extension]: https://github.com/HollowAmeChan/HoShader/blob/main/HoUrpExtension/Documentation~/index.md
+[holive]: https://github.com/HollowAmeChan/HoShader/blob/main/HoLive/Documentation~/index.md
+[work]: https://github.com/HollowAmeChan/HoUnityTools/blob/master/docs/README.md
+[agents]: https://github.com/HollowAmeChan/HoUnityTools/blob/master/AGENTS.md

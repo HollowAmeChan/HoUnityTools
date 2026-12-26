@@ -1,5 +1,7 @@
 ﻿# 快速渲染面板（拍一张 / 离线录一段）
 
+> [当前功能手册](../../Documentation~/capture.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
 两件事，一个面板：**把当前游戏视图存成图片**，以及**按"多少帧 / 多少秒"离线录一段**。
 形态仿 Unity 官方的 Recorder 包（`com.unity.recorder`），但**不依赖它、也没复制它的代码** ——
 只借鉴机制，没要它的动画录制 / 音频 / AOV / 在线编码 / 时间轴片段 / `.asset` 配置资产。
@@ -726,4 +728,3 @@ lower left corner while the origin of a Texture2D is in the upper left corner"*�
       - ⚠️ **不该**出现"MSAA 被打开"的迹象：本工程 `PC_RPAsset` 的 `m_MSAA` 是 **1（关）**，
         我们**不再往 RT 上写采样数**（曾经写过 4，那等于把 MSAA 强行开回 4x，盖掉用户的设置）。
       - 想确认路径没走错：相机上 TAA 的效果与游戏视图一致即说明进了 URP 管线。
-

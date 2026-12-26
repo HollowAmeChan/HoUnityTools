@@ -1,14 +1,12 @@
 # HoFaceStudio
 
-这里是计划内嵌于 HoUnityTools 的 Windows 面捕制作控制台工程位置。
+HoUnityTools 的 Windows 面捕制作端。共享 Value / IR 核心连接 WPF 编辑器、本机 CLI、VTS 输入、Blender 权重预览和 Unity raw 转发。制作与运行端的求值位置、端口及文件对见[面捕手册](../../Documentation~/hoface.md)。
 
-当前包括可独立编译的共享 value / IR 核心、WPF 桌面作者工具、本机 CLI/命名管道、VTS 输入、Blender 权重预览及 Unity raw 转发。诊断样例用于验证链路，不代替生产角色调参验收。
+**ARKit 52** 提供直出与 Fixed 两套预设。Fixed 让左右 `eyeSquint` 和 `noseSneer` 四路归零，其余原值直通，保留完整目标集合。
 
-当前实现范围与复现命令见 [核心契约](CORE_CONTRACT.md)，阶段状态见 [实施记录](../../docs/face-tracking/HOFACE_IMPLEMENTATION_STATUS.md)。
+[核心契约与复现](CORE_CONTRACT.md) · [实施记录](../../docs/face-tracking/HOFACE_IMPLEMENTATION_STATUS.md) · [AI 联调技能](../../.agents/skills/hoface-studio/SKILL.md) · [本机命令协议](../../.agents/skills/hoface-studio/references/automation.md)
 
-AI / 自动化接口见 [AI_AUTOMATION.md](AI_AUTOMATION.md)。它通过本机命名管道提供可发现的完整命令、文档与节点读写、后台截图、选区、诊断求值、临时参数覆盖、VTS、预览、保存及录制回放。冻结分阶段求值仍是后续工作。
-
-Release 构建与启动：
+## Release 构建与启动
 
 ```powershell
 dotnet build HoFaceStudio.slnx -c Release

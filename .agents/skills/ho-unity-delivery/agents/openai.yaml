@@ -1,0 +1,4 @@
+interface:
+  display_name: "录制与 Warudo 构建"
+  short_description: "核对相机与录制设置，检查 Warudo 构建依赖和交付产物中的组件。"
+  default_prompt: "使用 $ho-unity-delivery 检查这个角色构建结果里有没有丢失运行组件，说明需要重建还是修改输入配置。"

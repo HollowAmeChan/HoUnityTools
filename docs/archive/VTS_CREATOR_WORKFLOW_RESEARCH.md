@@ -32,7 +32,7 @@
 
 - **みずのひら / 水平ななめ，2022-04-14**：本人记录外嘴与口内/下颌分开控制，另做 Funnel、PressLipOpen、Shrug、PuckerWiden。明确存在嘴唇闭合而下颌仍运动的需求。[制作记录](https://note.com/mzhrarara/n/ncb952254d590)
 - **Pyroserenus，2022-06-24**：本人说明一份 VB 高级外嘴是 `3 × 3 × 2 × 3 = 54` keyforms，下颌与嘴宽独立；是实际作品说明，不能推广为所有作品的固定数量。[原帖与作者回复](https://www.reddit.com/r/Live2D/comments/vjdbr4/)
-- **PiPuProductions，2024 官方教程**：口部章节专门讲参数叠加、跟随物理、QA；眉眼章节讲权重限制、眉眼碰撞与视线联动，见 §7。高级效果既依靠参数，也依靠作者修形。
+- **PiPuProductions，2024 官方教程**：口部章节专门讲参数叠加、跟随物理、QA；眉眼章节讲权重限制、眉眼碰撞与视线联动，见 `7。高级效果既依靠参数，也依靠作者修形。
 - **iiiSekai / Bitsy**：公开展示面向 Live2D 的 Perfect Sync 定制，强调左右局部控制，产品同时交付模型源文件与参数导入文件。本轮只核对公开说明，未购买或检查其付费绑定，不能给它编造确切参数/叶子数。[作者说明](https://iiisekai.com/next-big-thing-in-vtubing-what-is-perfect-sync-for-3d-arkit-and-how-can-we-use-it-with-live2d/)、[交付内容](https://bepin.gumroad.com/l/PerfectSync)
 
 Perfect Sync 的宣传经常使用“识别元音”描述视觉效果；**ARKit 形变系数本身不是音频识别出的 A/I/U/E/O**。不要把营销名称当成新的线协议。
@@ -103,7 +103,7 @@ VTS API 先声明自定义参数（名字、范围、默认值），再用 `Inje
 2. PlusVolume 的 `MouthOpen` 加的是 `(volume × .2)²`；`JawOpen` 与 `VoiceVolumePlusMouthOpen` 加的是 `volume × .2`。这些数值按本机预设记录，不能概括成三行相同音量混合。
 3. V3 把 `Eye_Squint_L/R` 改为 `EyeSquintLeft/Right`；还去掉 MouthX、Pucker、Funnel、Press、Shrug 公式中的 `1 − tongueOut` 抑制。**输出数不变，组合冲突风险仍会变**，尤其伸舌＋嘟嘴/压唇。
 
-逐字段 diff、所有公式/范围/曲线及源文件 SHA-256：[本轮审计 JSON](../../.research/vts-creator-workflow/preset-audit.json)。
+逐字段 diff、所有公式/范围/曲线及源文件 SHA-256：本轮审计 JSON（本地研究附件 `.research/vts-creator-workflow/preset-audit.json`，未随仓库发布）。
 旧格式缺少现代 `on` 字段，不能按“字段缺失 = false”说它整份没启用。
 
 ## 4. 高级 VB 嘴的工作契约
@@ -158,7 +158,7 @@ V3 仅输出一组 EyeRightX/Y；如果要双眼完全独立注视，需要保�
 - 此旧样例用 `EyeSquintL/R` 输入名，和本机V2的 `Eye_Squint_L/R`、V3的 `EyeSquintLeft/Right` 都不同。旧样例不能直接充当新预设的即插即用绑定。
 - 它没有把本机预设里的所有额外输出都接上；尤其不能由它反推“每个VB模型都必须有鼓腮、伸舌和BrowInnerUp”。
 
-原文件、完整映射与校验哈希见 [官方样例审计](../../.research/vts-creator-workflow/official-sample-audit.json)。
+原文件、完整映射与校验哈希见 官方样例审计（本地研究附件 `.research/vts-creator-workflow/official-sample-audit.json`，未随仓库发布）。
 本轮未解读 `.cmo3/.moc3` 内部几何，**没有把35个参数ID误报为35个形态键或验证过的keyform数量**。
 
 ## 5. 麦克风究竟增加哪些契约、哪些动画
@@ -235,7 +235,7 @@ VisemesARKit 实际输出仍为高级 MouthOpen、JawOpen、Funnel、Press、Puc
 如果眼球仍归 Warudo / LookAt，**去掉10个视线槽，89 / 94槽即可**。如果用既有五姿势眼睑而非每眼六格，再减2。
 “闭＋眯”和“闭”往往可共用片段；中性格也可能共享。实际唯一文件数在完成曲线绑定/姿势去重后统计，不提前冒充精确制作量。
 
-已列出104个唯一槽名及坐标：[制作槽清单 JSON](../../.research/vts-creator-workflow/proposed-animation-slots.json)。其中99个 base、5个 audio_optional；没有创建占位 `.anim`。
+已列出104个唯一槽名及坐标：制作槽清单 JSON（本地研究附件 `.research/vts-creator-workflow/proposed-animation-slots.json`，未随仓库发布）。其中99个 base、5个 audio_optional；没有创建占位 `.anim`。
 
 ### 6.3 混合树应该怎样表达54格
 

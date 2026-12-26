@@ -1,5 +1,7 @@
 ﻿# FBX 描边顶点色烘焙
 
+> [当前功能手册](../../Documentation~/materials.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
 在 Unity 导入 FBX 时，把几何描边方向和厚度修正写入 Mesh 的 RGBA 顶点色，供 lilToon 的顶点色描边模式使用。默认关闭，每份 FBX 单独保存开关。烘焙不依赖 Ho GeometryData、Ho 渲染管线或 Blender。
 
 ## 使用

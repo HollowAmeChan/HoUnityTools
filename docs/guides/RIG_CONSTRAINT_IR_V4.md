@@ -1,5 +1,7 @@
 # Rig Constraint IR v4
 
+> [当前功能手册](../../Documentation~/hofbx.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
 普通辅助骨与 HoFBX 约束导入使用三层关联数据：`sources` 保存 Blender 原始事实，`semantics` 引用源记录表达明确行为，`implementationBindings` 引用版本化 Unity 实现契约。源字段和未来扩展字段经无损 JSON DOM 保留；`HoConstraintIrPlanner` 直接生成不序列化的内部执行计划，不将 v4 转成旧协议。
 
 普通 Twist 是 Copy Rotation＋Stretch To，Aim 是 Damped Track＋Locked Track，Fan 和 MCH 使用相同的语义组通路。大型 `BoneTools/hoAux` 作者系统及其 Source IR、Driver 不在此导入范围。

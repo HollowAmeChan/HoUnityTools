@@ -1,5 +1,7 @@
 # VTS 角色组件使用
 
+> [当前功能手册](../../Documentation~/hoface.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
 角色预制件持有 `.hoface.value.json`、`.hoface.ir.json` 和运行组件。外部输入经标定后交给角色接收器；表情由 `HoVtsIrController` 求值，姿态可继续使用 Warudo 官方节点。
 
 > 本页说明角色侧正式运行基线。作者编辑和实时制作统一使用 [HoFaceStudio](../../Tools~/HoFaceStudio/README.md)；Warudo Mod 不接作者调试桥接。

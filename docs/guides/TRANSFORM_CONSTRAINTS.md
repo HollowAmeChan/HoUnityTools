@@ -1,5 +1,7 @@
 ﻿# 外置 Transform 约束
 
+> [当前功能手册](../../Documentation~/rig.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
 五个独立组件允许把约束放在专门的空物体上，用显式引用驱动别处的 Transform。运行时和 Inspector 位于独立程序集，只依赖 Unity，不要求 VRC SDK、Animation Rigging、RigBuilder、Input System 或 URP。
 
 HoPosition、HoRotation、HoScale、HoParent 和 HoAim 只在 Play Mode 或播放器中写入 Transform。编辑态可以配置、绑定和保存约束。

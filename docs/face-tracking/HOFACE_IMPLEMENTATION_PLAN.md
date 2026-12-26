@@ -151,3 +151,9 @@ HoFaceStudio 成为规则与 IR 的正式编辑入口后，退役 `HoFaceProfile
 - 包、角色构建与网络插件有各自验证边界，单边编译通过不等于跨宿主完成。
 
 每个里程碑提交独立可审查的成果。实际客户端和设备验证的执行人与结果单独记录，不提前宣布验收通过。
+
+## Studio 自动化候选扩展
+
+当前可读 `selection`、`diagnostics` 和 `monitor`，可录制与回放带时间戳的原始帧。分阶段冻结（`freezeRaw`、`freezeValues`、`freezeWeights`）、独立锁定输出、将诊断与目标绑定导出到文件，以及选择项中更详细的子权重仍是候选需求。已实现字段见[自动化契约](../../.agents/skills/hoface-studio/references/automation.md)。
+
+验收应以结构化结果、与图形界面共用的文档和撤销栈、录放与文档独立的状态为依据。

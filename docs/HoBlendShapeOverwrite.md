@@ -1,5 +1,7 @@
 # HoBlendShapeOverwrite
 
+> [当前功能手册](../Documentation~/rig.md)　此页保留实现细节和当时的验证条件。当前入口、默认值与交付范围以手册和对应版本源码为准。
+
 随宿主物体启停的临时 BlendShape 覆写。组件菜单：`HoUnityTools / Constraints / Ho Blend Shape Overwrite`。
 
 ## 配置
