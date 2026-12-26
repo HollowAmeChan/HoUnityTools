@@ -26,6 +26,7 @@ internal static class Program
             string samples = Path.Combine(root, "Tools~", "HoFaceStudio", "samples");
             var application = new App();
             application.InitializeComponent();
+            CheckArkitPresets();
             var window = new MainWindow(false);
             string legacyProfilePath = Path.Combine(root, "Editor", "FaceTracking", "Profiles", "ho-iPhoneVTS.hoface.json");
             if (File.Exists(legacyProfilePath))
@@ -695,6 +696,65 @@ internal static class Program
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
     }
+    private static void CheckArkitPresets()
+    {
+        var folder = Directory.CreateTempSubdirectory("HoFacePresetChecks-");
+        var pickerWindow = new MainWindow(false) { PresetFolder = folder.FullName };
+        try
+        {
+            var picker = (ComboBox)pickerWindow.FindName("PresetPicker");
+            Check(!pickerWindow.HasDocument && picker.Items.Count == 3, "empty Studio exposes both ARKit presets");
+            var keys = HoFaceTrackingChannels.Names;
+            var raw = keys.Select((key, i) => (key, sample: (i + 1) / 56f)).ToDictionary(
+                x => char.ToUpperInvariant(x.key[0]) + x.key.Substring(1), x => x.sample);
+            foreach (bool muted in new[] { false, true })
+            {
+                if (!muted)
+                {
+                    string pending = Path.Combine(folder.FullName, "pending.json");
+                    File.WriteAllText(pending, ArkitPresets.Create(false).value);
+                    pickerWindow.ChooseDocumentFilePath(true, pending);
+                    Check(pickerWindow.HasPendingFilePaths, "preset test begins with only a Value path");
+                }
+                picker.SelectedIndex = muted ? 2 : 1;
+                pickerWindow.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.ContextIdle);
+                Check(pickerWindow.HasDocument && !pickerWindow.HasPendingFilePaths && picker.SelectedIndex == 0,
+                    "selecting a preset loads and clears pending paths");
+                string value = pickerWindow.ValueFilePath, ir = pickerWindow.IrFilePath;
+                Check(((TextBox)pickerWindow.FindName("ValueFilePathBox")).Text == value &&
+                      ((TextBox)pickerWindow.FindName("IrFilePathBox")).Text == ir, "both file boxes follow the selected preset");
+                var doc = new AuthoringDocument();
+                doc.Open(value, ir);
+                Check(doc.Value.inputs.Count == 52 && doc.Value.outputs.Count == 52 &&
+                      doc.Ir.targets.Count == 52 && doc.Ir.nodes.Count == 53, "complete 52 channel document");
+                var source = new HoFaceValueSession(doc.Value, 1);
+                var graph = new HoFaceIrEvaluator(doc.Ir);
+                source.Evaluate(raw, .1);
+                graph.Evaluate(source.LiveValues);
+                Check(graph.Values.Count == 52, "including explicit zeroes");
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    string key = keys[i];
+                    bool off = muted && (key is "eyeSquintLeft" or "eyeSquintRight" or "noseSneerLeft" or "noseSneerRight");
+                    float expected = off ? 0 : (i + 1) / 56f;
+                    Near(source.LiveValues[key], expected, "Value " + key);
+                    Near(graph.Values[key], expected, "IR " + key);
+                }
+                Check(ArkitPresets.Materialize(folder.FullName, muted) == (value, ir), "untouched pair is reused");
+                string custom = File.ReadAllText(value) + "\n";
+                File.WriteAllText(value, custom);
+                var copy = ArkitPresets.Materialize(folder.FullName, muted);
+                Check(copy.value != value && copy.ir != ir && File.ReadAllText(value) == custom,
+                    "manual changes survive a second preset selection");
+            }
+        }
+        finally
+        {
+            pickerWindow.Close();
+            folder.Delete(true);
+        }
+    }
+
     private static void Check(bool passed, string label)
     {
         if (!passed) throw new InvalidOperationException(label);

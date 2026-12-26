@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using Microsoft.Win32;
 
 namespace HoFace.Studio
@@ -14,6 +15,26 @@ namespace HoFace.Studio
         public string ValueFilePath => chosenValuePath ?? document.ValuePath;
         public string IrFilePath => chosenIrPath ?? document.IrPath;
         public bool HasPendingFilePaths => chosenValuePath != null || chosenIrPath != null;
+        internal string PresetFolder { get; set; } = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HoFaceStudio", "Presets");
+
+        private void PresetChanged(object sender, SelectionChangedEventArgs e)
+        {
+            var picker = (ComboBox)sender;
+            if (!(picker.SelectedItem is ComboBoxItem item) || !(item.Tag is string id)) return;
+            picker.SelectedIndex = 0;
+            try
+            {
+                if (!ConfirmReplaceDocument()) return;
+                var pair = ArkitPresets.Materialize(PresetFolder, id == "Fixed");
+                OpenPaths(pair.value, pair.ir);
+            }
+            catch (Exception error)
+            {
+                ShowError(error.Message);
+            }
+        }
+
         private void NotifyFilePaths()
         {
             OnPropertyChanged(nameof(ValueFilePath)); OnPropertyChanged(nameof(IrFilePath));

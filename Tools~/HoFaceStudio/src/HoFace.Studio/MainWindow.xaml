@@ -114,12 +114,19 @@
         <StackPanel Orientation="Horizontal">
           <TextBlock Text="HoFaceStudio" FontSize="15" FontWeight="SemiBold" Margin="0,0,22,0"/>
           <Button Content="打开" Command="ApplicationCommands.Open" ToolTip="打开一对 value + IR 文件 · Ctrl+O"/>
+          <ComboBox x:Name="PresetPicker" Width="154" Margin="0,0,6,0" SelectedIndex="0"
+                    SelectionChanged="PresetChanged" AutomationProperties.Name="内置 ARKit 预设"
+                    ToolTip="载入可编辑的 Value 和 IR 配对，已修改的副本会保留">
+            <ComboBoxItem IsEnabled="False" Visibility="Collapsed">内置预设</ComboBoxItem>
+            <ComboBoxItem Tag="Direct" ToolTip="原始 52 路输入逐一映射至同名形态键">ARKit 52 · 直出</ComboBoxItem>
+            <ComboBoxItem Tag="Fixed" ToolTip="双侧 eyeSquint、noseSneer 输入恒为 0，其余 48 路直通">ARKit 52 · Fixed</ComboBoxItem>
+          </ComboBox>
           <Button Content="保存" Command="ApplicationCommands.Save" ToolTip="保存作品 · Ctrl+S"/>
           <Button Content="撤销" Command="ApplicationCommands.Undo" ToolTip="撤销一次编辑，保持当前选择 · Ctrl+Z"/>
           <Button Content="重做" Command="ApplicationCommands.Redo" ToolTip="重做 · Ctrl+Y / Ctrl+Shift+Z"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="12,0,16,0">
-          <TextBlock Text="{Binding DocumentName}" MaxWidth="230" TextTrimming="CharacterEllipsis" ToolTip="{Binding ValuePath}"/>
+          <TextBlock Text="{Binding DocumentName}" MaxWidth="230" TextTrimming="CharacterEllipsis" ToolTip="{Binding ValueFilePath}"/>
           <TextBlock Text="{Binding HeaderStatus}" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="12,0,0,0"/>
         </StackPanel>
         <ToggleButton Grid.Column="2" Content="作品文件" IsChecked="{Binding ShowFiles}" ToolTip="查看路径，或分别选择 value 与 IR 文件"/>
