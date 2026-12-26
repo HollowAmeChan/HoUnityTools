@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 390" width="1080" height="390" role="img" aria-labelledby="title desc">
+  <title id="title">HoUnityTools · Unity 角色制作与交付</title>
+  <desc id="desc">将 HoFBX 角色装配成可驱动的骨架，接入 MMD 动作和 VTS 面捕，在 Unity 中录制画面或从角色 Prefab 构建 Warudo Mod。</desc>
+  <defs>
+    <pattern id="dots" x="0" y="0" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="9" cy="9" r="1.1" fill="#353e4a"/>
+    </pattern>
+    <style>
+      text { font: 21px "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #e5ebf4 }
+      .head { font-weight: 650; font-size: 22px; fill: #fbfcff }
+      .stroke { fill: none; stroke: #e4eef9; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
+      .node { fill: #20252d; stroke: #414a57; stroke-width: 1.5 }
+      .rows { fill: none; stroke: #37404d }
+    </style>
+    <g id="panel">
+      <rect class="node" width="300" height="306" rx="10"/>
+      <path d="M1 56V10Q1 1 10 1H290Q299 1 299 10V56Z" fill="currentColor"/>
+      <path class="rows" d="M1 56H299M1 106H299M1 156H299M1 206H299M1 256H299"/>
+    </g>
+    <g id="wire">
+      <path d="M0 0C31 0 33 28 64 28M364 28C395 28 397 0 428 0" stroke="currentColor" stroke-width="3" fill="none"/>
+      <g fill="currentColor" stroke="#11151b" stroke-width="2.5">
+        <circle r="8" cx="0" cy="0"/><circle r="8" cx="64" cy="28"/>
+        <circle r="8" cx="364" cy="28"/><circle r="8" cx="428" cy="0"/>
+      </g>
+    </g>
+  </defs>
+
+  <rect width="1080" height="390" rx="14" fill="#10141a"/>
+  <rect width="1080" height="390" rx="14" fill="url(#dots)"/>
+  <g transform="translate(26 28)">
+    <use href="#panel" color="#2f435a"/>
+    <path class="stroke" d="M25 16H38L45 23V40H25ZM38 16V23H45M30 29H40M30 34H37"/>
+    <text x="59" y="36" class="head">输入资产与信号</text>
+    <text x="22" y="89">HoTools · 角色 FBX</text>
+    <text x="22" y="139">参考 PMX + 动作 VMD</text>
+    <text x="22" y="189">VTS + Value / IR</text>
+    <text x="22" y="239">游戏视图 / 指定相机</text>
+    <text x="22" y="289">角色 Prefab</text>
+  </g>
+  <g transform="translate(390 56)">
+    <use href="#panel" color="#493d32"/>
+    <g transform="translate(21 15) scale(.68)">
+      <path fill="#5062ed" d="M20 1 37 10.4v18.9L20 39 3 29.3V10.4Z"/>
+      <path fill="#8597ff" d="m20 1 17 9.4-17 9.8L3 10.4Z"/>
+      <path fill="#3445c5" d="M20 20.2 37 10.4v18.9L20 39Z"/>
+      <path d="M10 12v15M30 12v15M10 19l10 5.7L30 19" stroke="white" stroke-width="4" fill="none"/>
+      <circle cx="30" cy="11" r="4.2" fill="#ff923f" stroke="white" stroke-width="1.4"/>
+    </g>
+    <text x="59" y="36" class="head">HoUnityTools · Unity</text>
+    <text x="22" y="89">HoFBX 导入处理</text>
+    <text x="22" y="139">VMD Sequence Player</text>
+    <text x="22" y="189">HoFace 角色组件</text>
+    <text x="22" y="239">快速渲染</text>
+    <text x="22" y="289">Warudo FastBuild</text>
+  </g>
+  <g transform="translate(754 28)">
+    <use href="#panel" color="#284741"/>
+    <path class="stroke" d="m22 22 12-6 12 6-12 6zM22 28l12 6 12-6M22 34l12 6 12-6"/>
+    <text x="59" y="36" class="head">驱动与交付</text>
+    <text x="22" y="89">Avatar / 约束 / 姿态修型</text>
+    <text x="22" y="139">人型动作 / 表情 / 镜头</text>
+    <text x="22" y="189">BlendShape / 头眼姿态</text>
+    <text x="22" y="239">H.264 MP4 / PNG 序列</text>
+    <text x="22" y="289">.warudo / 组件复核</text>
+  </g>
+  <use href="#wire" x="326" y="109" color="#72baff"/>
+  <use href="#wire" x="326" y="159" color="#ffb963"/>
+  <use href="#wire" x="326" y="209" color="#5ad3b3"/>
+  <use href="#wire" x="326" y="259" color="#c79dff"/>
+  <use href="#wire" x="326" y="309" color="#ff8d92"/>
+</svg>

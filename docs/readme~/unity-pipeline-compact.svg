@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 525" width="480" height="525" role="img" aria-labelledby="title desc">
+  <title id="title">HoUnityTools · Unity 角色制作与交付</title>
+  <desc id="desc">将 HoFBX 角色装配成可驱动的骨架，接入 MMD 动作和 VTS 面捕，在 Unity 中录制画面或从角色 Prefab 构建 Warudo Mod。</desc>
+  <defs>
+    <style>
+      text { font: 20px "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #edf2fa }
+      .head { font-size: 20px; font-weight: 650 }
+      .right { text-anchor: end }
+      .tool { font: 600 19px "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: currentColor }
+    </style>
+    <g id="row">
+      <rect width="448" height="80" rx="8" fill="#20252d" stroke="#3d4653"/>
+      <rect x="0" y="10" width="4" height="60" rx="2" fill="currentColor"/>
+      <path d="M158 25h40m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="158" cy="25" r="4" fill="currentColor"/>
+    </g>
+  </defs>
+  <rect width="480" height="525" rx="12" fill="#10141a"/>
+  <text x="18" y="37" class="head">HoUnityTools</text>
+  <text x="462" y="37" class="head right">驱动与交付</text>
+  <path d="M218 29h36m-7-7 7 7-7 7" fill="none" stroke="#70baff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  <g transform="translate(16 60)" color="#72baff">
+    <use href="#row"/>
+    <text x="18" y="33">角色 FBX</text>
+    <text x="430" y="33" class="right">Avatar / 约束 / 修型</text>
+    <text x="18" y="63" class="tool">HoFBX</text>
+  </g>
+  <g transform="translate(16 152)" color="#ffb963">
+    <use href="#row"/>
+    <text x="18" y="33">PMX + VMD</text>
+    <text x="430" y="33" class="right">人型动作 / 表情 / 镜头</text>
+    <text x="18" y="63" class="tool">VMD Sequence Player</text>
+  </g>
+  <g transform="translate(16 244)" color="#5ad3b3">
+    <use href="#row"/>
+    <text x="18" y="33">VTS + 规则</text>
+    <text x="430" y="33" class="right">BlendShape / 头眼姿态</text>
+    <text x="18" y="63" class="tool">HoFace · Value / IR</text>
+  </g>
+  <g transform="translate(16 336)" color="#c79dff">
+    <use href="#row"/>
+    <text x="18" y="33">视图 / 相机</text>
+    <text x="430" y="33" class="right">MP4 / PNG 序列</text>
+    <text x="18" y="63" class="tool">Quick Capture</text>
+  </g>
+  <g transform="translate(16 428)" color="#ff8d92">
+    <use href="#row"/>
+    <text x="18" y="33">角色 Prefab</text>
+    <text x="430" y="33" class="right">.warudo / 组件复核</text>
+    <text x="18" y="63" class="tool">Warudo FastBuild</text>
+  </g>
+</svg>
