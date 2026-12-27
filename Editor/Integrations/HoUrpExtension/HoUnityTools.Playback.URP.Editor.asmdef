@@ -1,0 +1,26 @@
+{
+  "name": "HoUnityTools.Playback.URP.Editor",
+  "rootNamespace": "Hollow.HoUnityTools.Playback",
+  "references": [
+    "HoUnityTools.Runtime",
+    "HoUnityTools.Editor",
+    "HoUnityTools.Playback.URP",
+    "HoUrpExtension.Runtime",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "HO_PLAYBACK_URP"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.hoshader.urp-extension",
+      "expression": "0.1.1",
+      "define": "HO_PLAYBACK_URP"
+    }
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

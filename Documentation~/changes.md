@@ -2,6 +2,10 @@
 
 [功能手册](index.md) · [版本识别](packages.md) · [发布记录](https://github.com/HollowAmeChan/HoUnityTools/releases)
 
+## 2026-12-27 源码
+
+现有序列保留主角、动作、表情、摄像机与音乐引用。需要多人时点「添加同场角色」。[相机切镜和画面联动](playback.md)可单独配置，旧工程只需给输出相机添加组件并指定现有序列。不要为了接入时间表重新生成角色适配。配套版本见[安装说明](packages.md)。
+
 ## 2026-12-26
 
 [功能批次 v20261226-142534](https://github.com/HollowAmeChan/HoUnityTools/releases/tag/v20261226-142534) 合入下列功能。**该批次的 Unity 包尚未包含这份手册**，完整离线手册从随后包含 `Documentation~/index.md` 的批次开始交付。

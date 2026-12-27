@@ -14,24 +14,64 @@ namespace Hollow.HoUnityTools.Editor.MmdMotion
 {
     public static class HoVmdSequenceBuilder
     {
-        public static void Configure(HoVmdSequencePlayer sequence)
+        public static event Action<HoVmdSequencePlayer> CameraCreated;
+
+        /// <summary>Create an empty role in the sequence's scene. Assign a model and clips, then call ConfigureActor.</summary>
+        public static HoVmdActor CreateActor(HoVmdSequencePlayer sequence, string name = null)
+        {
+            if (!sequence) throw new ArgumentNullException(nameof(sequence));
+            if (Application.isPlaying || !sequence.gameObject.scene.IsValid() || EditorUtility.IsPersistent(sequence))
+                throw new InvalidOperationException("请在编辑模式的场景实例上添加角色。");
+            const string action = "添加同场角色";
+            var node = new GameObject(string.IsNullOrWhiteSpace(name) ? "角色 " + (sequence.ActorCount + 1) : name);
+            Undo.RegisterCreatedObjectUndo(node, action);
+            if (node.scene != sequence.gameObject.scene) Undo.MoveGameObjectToScene(node, sequence.gameObject.scene, action);
+            Undo.SetTransformParent(node.transform, sequence.transform, action);
+            node.transform.localPosition = Vector3.zero;
+            node.transform.localRotation = Quaternion.identity;
+            node.transform.localScale = Vector3.one;
+            var actor = Undo.AddComponent<HoVmdActor>(node);
+            actor.FrameRate = sequence.FrameRate;
+            actor.ReferenceRigAsset = sequence.ReferenceRigAsset;
+            actor.Preroll = sequence.Preroll;
+            actor.InitialPoseTransitionSeconds = sequence.InitialPoseTransitionSeconds;
+            Undo.RecordObject(sequence, action);
+            sequence.AddActor(actor);
+            EditorUtility.SetDirty(sequence);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(sequence);
+            return actor;
+        }
+
+        public static void Configure(HoVmdSequencePlayer sequence) => ConfigureActor(sequence);
+
+        // Only the sequence owns a camera, audio and the rest of the scene.
+        public static void ConfigureActor(HoVmdActor role)
         {
             if (Application.isPlaying) throw new InvalidOperationException("请先退出播放模式再生成配置。");
-            Animator animator = sequence.TargetAnimator;
+            Animator animator = role.TargetAnimator;
             if (animator == null || !animator.isHuman) throw new InvalidOperationException("请选择主骨架对应的 Humanoid Animator。");
-            if (sequence.ReferenceRigAsset == null || !AssetDatabase.GetAssetPath(sequence.ReferenceRigAsset).EndsWith(".pmx", StringComparison.OrdinalIgnoreCase))
+            if (role.ReferenceRigAsset == null || !AssetDatabase.GetAssetPath(role.ReferenceRigAsset).EndsWith(".pmx", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("请选择一次参考 PMX（作者 sizing 骨架或 Sour 均可）。仅读取尺寸和骨骼位置，不需要使用 PMX 角色渲染。");
-            if (sequence.MotionClip == null) throw new InvalidOperationException("请选择动作 VMD。");
+            if (role.MotionClip == null) throw new InvalidOperationException("请选择动作 VMD。");
             GameObject actor = animator.gameObject;
-            var roots = actor.scene.GetRootGameObjects();
-            var sequenceObject = sequence.gameObject;
-            var referencePositions = ReferencePositions(AssetDatabase.GetAssetPath(sequence.ReferenceRigAsset));
+            var director = role as HoVmdSequencePlayer;
+            if (!director) director = role.GetComponentInParent<HoVmdSequencePlayer>();
+            if (director)
+                for (int i = 0; i < director.ActorCount; ++i)
+                {
+                    var other = director.GetActor(i);
+                    if (other && other != role && other.TargetAnimator == animator)
+                        throw new InvalidOperationException("这个角色已由同一序列中的其他轨道驱动。请选择独立的角色实例。");
+                }
+            var roleObject = role.gameObject;
+            var referencePositions = ReferencePositions(AssetDatabase.GetAssetPath(role.ReferenceRigAsset));
             // A correct FK pose is not enough when the mesh is skinned to MCH
             // followers. Reuse the associated FBX manifest instead of guessing
             // constraints from bone names or adding a second deformation system.
-            Hollow.HoUnityTools.Editor.RigConstraints.HoFbxConstraintImportUtility.EnsurePrimaryAvatarConfigured(animator);
-            ClearGenerated(sequence);
-            Transform sourceRoot = Child(sequenceObject.transform, "01 MMD 参考骨架 · 仅驱动");
+            RigConstraints.HoFbxConstraintImportUtility.EnsurePrimaryAvatarConfigured(animator);
+            var previousTarget = role.Retargeter ? role.Retargeter.TargetSpace : null;
+            ClearGenerated(role);
+            Transform sourceRoot = Child(roleObject.transform, "01 MMD 参考骨架 · 仅驱动");
             var positions = referencePositions;
             var source = new Dictionary<string, Transform>(StringComparer.Ordinal);
             foreach (var pair in positions)
@@ -63,13 +103,13 @@ namespace Hollow.HoUnityTools.Editor.MmdMotion
                 toe.CaptureBindPose(); sourceIk.Add(toe.IkName, toe);
             }
             HoVmdMotionPlayer body = sourceRoot.gameObject.AddComponent<HoVmdMotionPlayer>();
-            body.Animation = sequence.MotionClip;
+            body.Animation = role.MotionClip;
             body.ModelRoot = sourceRoot; body.SkeletonRoot = sourceRoot;
             ConfigurePlayer(body, false, true, false);
-            sequence.Body = body;
+            role.Body = body;
             foreach (var old in actor.GetComponentsInChildren<HoVmdMotionPlayer>(true)) old.enabled = false;
 
-            HoVmdHumanoidRetargeter retargeter = Undo.AddComponent<HoVmdHumanoidRetargeter>(sequenceObject);
+            HoVmdHumanoidRetargeter retargeter = Undo.AddComponent<HoVmdHumanoidRetargeter>(roleObject);
             retargeter.SourceSpace = sourceRoot; retargeter.TargetSpace = actor.transform;
             retargeter.SourceHips = source["下半身"]; retargeter.TargetHips = animator.GetBoneTransform(HumanBodyBones.Hips);
             retargeter.TranslationScale = actor.transform.InverseTransformPoint(retargeter.TargetHips.position).y / sourceRoot.InverseTransformPoint(source["下半身"].position).y;
@@ -98,7 +138,7 @@ namespace Hollow.HoUnityTools.Editor.MmdMotion
                 var targetIk = targetControls.FirstOrDefault(x => x.Effector == foot);
                 if (targetIk == null)
                 {
-                    if (generatedControls == null) generatedControls = Child(sequence.transform, "05 自动脚 IK");
+                    if (generatedControls == null) generatedControls = Child(role.transform, "05 自动脚 IK");
                     Transform goal = Child(generatedControls, side + "足控制点");
                     goal.position = foot.position;
                     Transform pole = Child(generatedControls, side + "膝指向");
@@ -119,18 +159,53 @@ namespace Hollow.HoUnityTools.Editor.MmdMotion
                     retargeter.Feet.Add(new HoVmdHumanoidRetargeter.Foot { sourceIk = sourceIk[side + "つま先ＩＫ"], targetIk = toeIk });
                 }
             }
-            retargeter.CaptureRestPositions(); sequence.Retargeter = retargeter;
+            retargeter.CaptureRestPositions(); role.Retargeter = retargeter;
 
-            HoVmdMotionPlayer face = Child(sequenceObject.transform, "02 表情 · 角色现有形态键").gameObject.AddComponent<HoVmdMotionPlayer>();
-            face.Animation = sequence.ExpressionClip;
+            HoVmdMotionPlayer face = Child(roleObject.transform, "02 表情 · 角色现有形态键").gameObject.AddComponent<HoVmdMotionPlayer>();
+            face.Animation = role.ExpressionClip;
             face.ModelRoot = actor.transform; face.SkeletonRoot = sourceRoot;
             ConfigurePlayer(face, false, true, true);
-            sequence.Face = face;
+            role.Face = face;
             // Capture the rest basis once, before applying any animated pose.
             body.RebuildBindings(); face.RebuildBindings();
             foreach (Behaviour behaviour in actor.GetComponentsInChildren<Behaviour>(true))
                 if (behaviour != null && (behaviour.GetType().Namespace?.Contains("FaceTracking") == true ||
                     behaviour.GetType().Namespace?.Contains("BoneRendering") == true)) behaviour.enabled = false;
+            EditorPrefs.SetString("HoVmdSequence.ReferenceRig", AssetDatabase.GetAssetPath(role.ReferenceRigAsset));
+            EditorUtility.SetDirty(role);
+            if (role is HoVmdSequencePlayer player) ConfigureOutput(player, actor, previousTarget, retargeter.TranslationScale);
+        }
+
+        static void ConfigureOutput(HoVmdSequencePlayer sequence, GameObject actor, Transform previousTarget, float scale)
+        {
+            // Rebuilding a performer must not recreate a surviving output, or
+            // overwrite an authored camera target when only the motion changes.
+            bool createCamera = !sequence.CameraPlayer;
+            if (createCamera) sequence.CameraPlayer = CreateCamera(sequence, actor);
+            var camera = sequence.CameraPlayer;
+            Undo.RecordObject(camera, "更新镜头素材");
+            camera.Animation = sequence.CameraClip;
+            if (createCamera || (previousTarget && camera.motionOrigin == previousTarget)) camera.motionOrigin = actor.transform;
+            camera.mmdToUnityScale = .08f * scale;
+
+            if (!sequence.Music)
+            {
+                var source = Child(sequence.transform, "04 BGM").gameObject.AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.spatialBlend = 0;
+                source.loop = false;
+                sequence.Music = source;
+            }
+            Undo.RecordObject(sequence.Music, "更新音乐素材");
+            sequence.Music.clip = sequence.Soundtrack;
+            camera.ApplyAtFrame(0);
+            if (createCamera) CameraCreated?.Invoke(sequence);
+        }
+
+        static HoVmdCameraPlayer CreateCamera(HoVmdSequencePlayer sequence, GameObject actor)
+        {
+            var roots = actor.scene.GetRootGameObjects();
+            Camera previousCamera = roots.SelectMany(x => x.GetComponentsInChildren<Camera>(true)).FirstOrDefault();
             foreach (var camera in roots.SelectMany(x => x.GetComponentsInChildren<Camera>(true)))
             {
                 camera.enabled = false; camera.tag = "Untagged";
@@ -139,37 +214,27 @@ namespace Hollow.HoUnityTools.Editor.MmdMotion
                     if (behaviour.GetType().Name == "HoSceneToGameViewSync") behaviour.enabled = false;
                 if (camera.GetComponent<HoVmdCameraPlayer>() != null) camera.GetComponent<HoVmdCameraPlayer>().enabled = false;
             }
-            Camera videoCamera = Child(sequenceObject.transform, "03 主相机 · 作者运镜").gameObject.AddComponent<Camera>();
+            Camera videoCamera = Child(sequence.transform, "03 主相机 · 作者运镜").gameObject.AddComponent<Camera>();
             videoCamera.gameObject.AddComponent<AudioListener>();
-            Camera previousCamera = roots.SelectMany(x => x.GetComponentsInChildren<Camera>(true)).First();
-            videoCamera.CopyFrom(previousCamera); videoCamera.enabled = true; videoCamera.tag = "MainCamera";
+            if (previousCamera) videoCamera.CopyFrom(previousCamera);
+            videoCamera.enabled = true; videoCamera.tag = "MainCamera";
             videoCamera.nearClipPlane = .03f; videoCamera.farClipPlane = 200;
             var cameraData = videoCamera.GetUniversalAdditionalCameraData();
-            var previousData = previousCamera.GetUniversalAdditionalCameraData();
-            cameraData.renderPostProcessing = true; cameraData.volumeLayerMask = previousData.volumeLayerMask;
+            cameraData.renderPostProcessing = true;
+            if (previousCamera) cameraData.volumeLayerMask = previousCamera.GetUniversalAdditionalCameraData().volumeLayerMask;
             cameraData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             cameraData.antialiasingQuality = AntialiasingQuality.High;
             HoVmdCameraPlayer cameraPlayer = videoCamera.gameObject.AddComponent<HoVmdCameraPlayer>();
-            cameraPlayer.Animation = sequence.CameraClip;
-            cameraPlayer.playOnEnable = false; cameraPlayer.motionOrigin = actor.transform;
-            cameraPlayer.mmdToUnityScale = .08f * retargeter.TranslationScale;
+            cameraPlayer.playOnEnable = false;
             cameraPlayer.distanceMultiplier = 1;
             cameraPlayer.portraitFraming = true;
             cameraPlayer.centerOffset = new Vector3(0, .08f, 0);
-            sequence.CameraPlayer = cameraPlayer;
-            AudioSource music = Child(sequenceObject.transform, "04 BGM").gameObject.AddComponent<AudioSource>();
-            music.clip = sequence.Soundtrack;
-            music.playOnAwake = false; music.spatialBlend = 0; music.loop = false;
-            sequence.Music = music;
-            cameraPlayer.ApplyAtFrame(0);
-
-            EditorPrefs.SetString("HoVmdSequence.ReferenceRig", AssetDatabase.GetAssetPath(sequence.ReferenceRigAsset));
-            EditorUtility.SetDirty(sequence);
+            return cameraPlayer;
         }
 
-        static void ClearGenerated(HoVmdSequencePlayer sequence)
+        static void ClearGenerated(HoVmdActor sequence)
         {
-            var old = new Component[] { sequence.Body, sequence.Face, sequence.CameraPlayer, sequence.Music };
+            var old = new Component[] { sequence.Body, sequence.Face };
             foreach (var item in old)
                 if (item != null && item.transform != sequence.transform && item.transform.IsChildOf(sequence.transform))
                     Undo.DestroyObjectImmediate(item.gameObject);

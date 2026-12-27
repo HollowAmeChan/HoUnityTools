@@ -67,6 +67,18 @@ namespace Hollow.HoUnityTools.Editor.MmdMotion
                             message = "素材已更新，现有适配和舞台设置保留。";
                         });
             }
+            using (new EditorGUI.DisabledScope(Application.isPlaying))
+            {
+                EditorGUILayout.PropertyField(P("additionalActors"), true);
+                if (GUILayout.Button("添加同场角色"))
+                    Run(() =>
+                    {
+                        serializedObject.ApplyModifiedProperties();
+                        var actor = HoVmdSequenceBuilder.CreateActor(Player);
+                        EditorSceneManager.MarkSceneDirty(Player.gameObject.scene);
+                        Selection.activeGameObject = actor.gameObject;
+                    });
+            }
             EditorGUILayout.Space(4);
             EditorGUILayout.PropertyField(P("playOnEnable"));
             EditorGUILayout.PropertyField(P("loop"));

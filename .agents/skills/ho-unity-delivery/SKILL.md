@@ -11,6 +11,8 @@ description: 配置或排查 HoUnityTools 快速渲染、相机录制和 Warudo 
 
 判断录制问题时用少量帧区分相机输出、读回和编码。按图像实际 Alpha、帧计数和容器尺寸验收。VMD 序列中的 BGM 播放与视频编码分开，当前 MP4 只写画面。
 
+[切镜与时间表](../../../Documentation~/playback.md)按最终输出相机检查。核对预热、逐角色动作与表情、灯光、导演覆盖和切镜重置次数。用两处短曝光变化对照解码帧，确认首尾和硬切帧没有偏移。按[录制时钟](../../../Documentation~/capture.md#外部逐帧驱动)接管和释放调速，交付时说明面板手动解锁与恢复方法。
+
 ## Warudo 交付
 
 按[构建手册](../../../Documentation~/warudo.md)区分角色 Prefab 和其他 Mod 目录。诊断现有产物先读当前构建日志、工作区路径与 `last-verification.txt`。需要核对判定逻辑时参照[复核器](../../../Editor/FastBuildWarudoMod/HoFastBuildWarudoArtifactVerifier.cs)。

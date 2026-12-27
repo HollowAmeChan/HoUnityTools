@@ -14,6 +14,8 @@ description: 在 HoUnityTools 中装配或排查角色 FBX、服装、HoAux 约�
 - [PMX](../../../Documentation~/materials.md)　先区分静态场景、姿态 Prefab 与 VMD 尺寸参考。对照源槽、外部材质关联、实际安装的材质包和最终 Alpha。外部材质保留手调值，重导不会自动替换它。
 - [VMD](../../../Documentation~/motion.md)　对比参考腿和角色同一帧的膝向、Pole、足部及根位移。单独采样轨道可隔离适配问题。生成序列会停用旧相机和部分角色组件，复现时使用独立演出场景。
 
+- [多人演出](../../../Documentation~/playback.md)　保留一份主序列。每名新增演员用独立 Animator、动作播放器、适配和 IK，编辑器脚本通过 `HoVmdSequenceBuilder.CreateActor` 与 `ConfigureActor` 生成。比较不同帧率下同一秒的姿态和表情，核对重建后相机、音乐及其他角色不变。静帧检查要在可丢弃副本上处理自动服装装配。
+
 ## 结果
 
 给出源资产与目标对象、第一处不一致、能推翻当前判断的最小检查，以及已验证的阶段。模型导入器、运行时姿态、装配副本各自验证。修改契约时同步对应手册与 [研发记录](../../../docs/README.md)。

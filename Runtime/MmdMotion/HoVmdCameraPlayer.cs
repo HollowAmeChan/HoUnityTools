@@ -39,6 +39,11 @@ namespace Hollow.HoUnityTools.MmdMotion
         private bool playing;
         private readonly List<HoVmdCameraFrame> cameraTrack = new List<HoVmdCameraFrame>();
         private bool trackDirty = true;
+        private readonly List<uint> cutFrames = new List<uint>();
+        private HoVmdAnimation indexedClip;
+        public float LastAppliedFrame { get; private set; }
+        private HoVmdAnimation appliedClip;
+        public bool HasAppliedFrame => animation && appliedClip == animation;
 
         public HoVmdAnimation Animation { get => animation; set { animation = value; trackDirty = true; } }
         public Camera TargetCamera => targetCamera != null ? targetCamera : GetComponent<Camera>();
@@ -53,6 +58,7 @@ namespace Hollow.HoUnityTools.MmdMotion
         {
             targetCamera = GetComponent<Camera>();
             playing = playOnEnable;
+            appliedClip = null;
             trackDirty = true;
         }
 
@@ -72,7 +78,7 @@ namespace Hollow.HoUnityTools.MmdMotion
             targetCamera = GetComponent<Camera>();
             if (targetCamera == null)
                 return;
-            if (trackDirty) RebuildTrack();
+            if (trackDirty || indexedClip != animation) RebuildTrack();
             if (cameraTrack.Count == 0) return;
 
             ApplyAtFrame(currentFrame);
@@ -91,21 +97,53 @@ namespace Hollow.HoUnityTools.MmdMotion
         public void RebuildTrack()
         {
             cameraTrack.Clear();
+            cutFrames.Clear();
+            indexedClip = animation;
             if (animation != null && animation.cameraFrames != null)
             {
                 cameraTrack.AddRange(animation.cameraFrames);
                 cameraTrack.Sort((a, b) => a.frame.CompareTo(b.frame));
+                for (int i = 1; i < cameraTrack.Count; ++i)
+                {
+                    var a = cameraTrack[i - 1];
+                    var b = cameraTrack[i];
+                    if (b.frame - a.frame != 1) continue;
+                    // A sampled run is not a series of cuts. The host can explicitly mark
+                    // exceptions without changing the author's interpolation.
+                    if (i > 1 && a.frame - cameraTrack[i - 2].frame <= 1) continue;
+                    if (i + 1 < cameraTrack.Count && cameraTrack[i + 1].frame - b.frame <= 1) continue;
+                    if (a.targetPosition != b.targetPosition || a.rotation != b.rotation ||
+                        a.distance != b.distance || a.viewAngle != b.viewAngle || a.perspectiveOff != b.perspectiveOff)
+                        cutFrames.Add(b.frame);
+                }
             }
             trackDirty = false;
+        }
+
+        /// <summary>Check the half-open interval (previous, current] in source frames, including skipped keys.</summary>
+        public bool CrossedCut(double previous, double current)
+        {
+            if (!snapAdjacentFrames || !animation || current <= previous) return false;
+            if (trackDirty || indexedClip != animation) RebuildTrack();
+            int lo = 0, hi = cutFrames.Count;
+            while (lo < hi)
+            {
+                int mid = lo + (hi - lo) / 2;
+                if (cutFrames[mid] <= previous) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo < cutFrames.Count && cutFrames[lo] <= current;
         }
 
         public void ApplyAtFrame(float frame)
         {
             if (animation == null || TargetCamera == null)
                 return;
-            if (trackDirty) RebuildTrack();
+            if (trackDirty || indexedClip != animation) RebuildTrack();
             if (cameraTrack.Count == 0) return;
 
+            LastAppliedFrame = frame;
+            appliedClip = animation;
             HoVmdCameraFrame value = Sample(frame);
             Vector3 center = new Vector3(-value.targetPosition.x, value.targetPosition.y, -value.targetPosition.z) * mmdToUnityScale + centerOffset;
             float distance = value.distance * mmdToUnityScale * distanceMultiplier;
@@ -166,8 +204,13 @@ namespace Hollow.HoUnityTools.MmdMotion
         private HoVmdCameraFrame Sample(float frame)
         {
             if (frame <= cameraTrack[0].frame) return cameraTrack[0];
-            int next = 1;
-            while (next < cameraTrack.Count && cameraTrack[next].frame < frame) next++;
+            int next = 1, end = cameraTrack.Count;
+            while (next < end)
+            {
+                int mid = next + (end - next) / 2;
+                if (cameraTrack[mid].frame < frame) next = mid + 1;
+                else end = mid;
+            }
             HoVmdCameraFrame value = cameraTrack[Mathf.Clamp(next - 1, 0, cameraTrack.Count - 1)];
             if (next >= cameraTrack.Count) return value;
             HoVmdCameraFrame b = cameraTrack[next];

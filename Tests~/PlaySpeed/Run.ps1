@@ -9,6 +9,7 @@ $Project = [IO.Path]::GetFullPath($Project)
 if (Test-Path -LiteralPath $Project) { throw 'Use a new isolated validation project.' }
 New-Item -ItemType Directory -Force -Path "$Project\Assets\Editor", "$Project\Packages", "$Project\ProjectSettings" | Out-Null
 Copy-Item -LiteralPath "$repo\Runtime\MmdMotion" -Destination "$Project\Assets" -Recurse
+Copy-Item -LiteralPath "$repo\Runtime\Playback" -Destination "$Project\Assets" -Recurse
 Copy-Item -LiteralPath "$repo\Runtime\PlaySpeed" -Destination "$Project\Assets" -Recurse
 Copy-Item -LiteralPath "$repo\Runtime\RigConstraints\HoIK" -Destination "$Project\Assets" -Recurse
 Copy-Item -LiteralPath "$repo\Editor\PlaySpeed" -Destination "$Project\Assets\Editor" -Recurse

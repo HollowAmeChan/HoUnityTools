@@ -1,0 +1,12 @@
+{
+  "name": "HoUnityTools.Playback.Tests",
+  "rootNamespace": "Hollow.HoUnityTools.Tests",
+  "references": [
+    "HoUnityTools.Runtime",
+    "HoUnityTools.HoCamera.Runtime"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false
+}

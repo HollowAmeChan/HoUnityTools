@@ -1,0 +1,16 @@
+{
+  "name": "HoUnityTools.Playback.Integration.Tests",
+  "rootNamespace": "Hollow.HoUnityTools.Tests",
+  "references": [
+    "HoUnityTools.Runtime",
+    "HoUnityTools.HoCamera.Runtime",
+    "HoUnityTools.Playback.URP",
+    "HoUrpExtension.Runtime",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false
+}

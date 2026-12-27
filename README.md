@@ -17,6 +17,7 @@ HoUnityTools 是一套 **Unity 角色制作与演出工具**。它接收 [HoTool
 
 ## 近期更新
 
+- **[多人演出与切镜](Documentation~/playback.md)**　单人序列可以继续添加其他角色。每个人独立适配动作与表情，共用镜头和音乐。配合 HoUrpExtension 也可按相机驱动后处理和各角色的补光。
 - **[HoFaceStudio · ARKit 52][vts]**　内置直出和 Fixed 两套可编辑预设。Fixed 将双侧 eyeSquint 与 noseSneer 输入归零，保留全部 52 个目标。切换预设时保留已经编辑的副本。
 - **[HoFBX 约束][ir]**　预览按需计算并复用结果。导出端修正对象轴后，确认静置参考一致的局部 Copy Rotation 仍可在 HoAux Rig 中执行。
 - **[VMD 重定向][vmd]**　参考骨架的弯曲方向可传递到目标腿的 Pole，减少腿部扭转。已有角色适配可继续用于不同曲目。

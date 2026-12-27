@@ -17,9 +17,13 @@ namespace Hollow.HoUnityTools.HoCamera
         public bool Play { get => play; set => play = value; }
         public float CurrentFrame { get => currentFrame; set => currentFrame = Mathf.Max(0f, value); }
         public Camera TargetCamera => GetComponent<Camera>();
+        public float LastAppliedFrame { get; private set; }
+        private HoCameraAsset appliedAsset;
+        public bool HasAppliedFrame => asset && appliedAsset == asset;
 
         private void OnEnable()
         {
+            appliedAsset = null;
             // An imported asset should not overwrite hand-authored scene state on editor reload.
             if (Application.isPlaying && applyOnEnable) ApplySnapshot();
         }
@@ -29,7 +33,7 @@ namespace Hollow.HoUnityTools.HoCamera
         private void Update()
         {
             if (!play || asset == null || asset.Frames.Count == 0) return;
-            asset.ApplyAtFrame(TargetCamera, currentFrame);
+            ApplyAtCurrentFrame();
             currentFrame += Time.deltaTime * asset.FrameRate;
             if (currentFrame > asset.EndFrame)
             {
@@ -38,7 +42,20 @@ namespace Hollow.HoUnityTools.HoCamera
             }
         }
 
-        public void ApplySnapshot() => asset?.ApplySnapshot(TargetCamera);
-        public void ApplyAtCurrentFrame() => asset?.ApplyAtFrame(TargetCamera, currentFrame);
+        public void ApplySnapshot()
+        {
+            if (!asset) return;
+            asset.ApplySnapshot(TargetCamera);
+            LastAppliedFrame = asset.StartFrame;
+            appliedAsset = asset;
+        }
+
+        public void ApplyAtCurrentFrame()
+        {
+            if (!asset) return;
+            asset.ApplyAtFrame(TargetCamera, currentFrame);
+            LastAppliedFrame = Mathf.Clamp(currentFrame, asset.StartFrame, asset.EndFrame);
+            appliedAsset = asset;
+        }
     }
 }

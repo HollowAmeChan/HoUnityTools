@@ -34,6 +34,18 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
             var manifest = JsonUtility.FromJson<Manifest>(File.ReadAllText(manifestPath));
             if (manifest?.files == null) return 0;
             Transform hips = animator.GetBoneTransform(HumanBodyBones.Hips);
+            // A prepared prefab can outlive its source IR format. Match the actual
+            // armature of the humanoid, never an unrelated outfit rig. A disabled
+            // rig is also an intentional author choice.
+            var rigs = animator.GetComponentsInChildren<HoAuxRig>(true);
+            for (var bone = hips; bone; bone = bone.parent)
+            {
+                foreach (var rig in rigs)
+                    if (rig.SourceArmature == bone.name && rig.OperationCount > 0)
+                        return rig.OperationCount;
+                if (bone == animator.transform) break;
+            }
+
             foreach (var entry in manifest.files.Where(x => x.kind == "rigConstraintIR"))
             {
                 string configPath = directory + "/" + entry.file;
@@ -43,10 +55,6 @@ namespace Hollow.HoUnityTools.Editor.RigConstraints
                 Transform skeleton = hips;
                 while (skeleton != null && skeleton != animator.transform && skeleton.name != config.armatureName) skeleton = skeleton.parent;
                 if (skeleton == null || skeleton.name != config.armatureName) continue;
-                // Existing disabled rigs are an intentional author choice.
-                var existing = animator.GetComponentsInChildren<HoAuxRig>(true)
-                    .FirstOrDefault(x => x.SourceArmature == config.armatureName && x.OperationCount > 0);
-                if (existing != null) return existing.OperationCount;
                 Transform parent = animator.transform.Find("_Constraint");
                 if (parent == null) { parent = new GameObject("_Constraint").transform; parent.SetParent(animator.transform, false); }
                 Transform host = new GameObject("HoAux · 主骨架").transform; host.SetParent(parent, false);

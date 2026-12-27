@@ -23,4 +23,12 @@
 - **尺寸**　核对面板的实际分辨率与首帧文件尺寸。高分辨率可能受到相机目标、游戏视图与设备限制。长序列建议放在项目 `Assets/` 外，避免编辑器逐帧导入。
 - **配乐**　将序列的 BGM 偏移、首帧过渡和预热与输出起始帧分别记录。播放器有声、视频无音轨属于预期行为。
 
+## 外部逐帧驱动
+
+快速渲染可以直接跟随正在播放的序列。自己写录制脚本时，先把序列设为 `ExternallyDriven`，在 Update 里调用 [SetExternalFrame](playback.md#脚本接入)。把录制器要写入的帧号换算为时间，保留负数预热，视频第一帧传 0。帧率可用分数，角色和相机按各自的帧率采样。重复等待同一输出帧时保持时间不变。
+
+自动化控制器开始时调用 `HoPlaySpeedControl.SetOverride(this, 1f, lockPanel: true)`，退出、异常或取消时调用 `HoPlaySpeedControl.Release(this)`。调速面板关闭「锁定」可手动接管实时倍率，重复请求不会抢回控制，重新上锁可恢复。离线的采样帧号仍由录制器决定。
+
+录制验收要解码成片。可以在时间表上指定两个短的曝光变化，检查第一帧、两个生效区间和片尾帧号。时间日志一致仍可能遇到录制器调整游戏视图时多等一帧。普通跨帧效果要在同一分辨率预热。
+
 [采集入口](../Editor/QuickCapture/HoQuickCaptureEngine.cs) · [逐帧驱动](../Runtime/QuickCapture/HoQuickCaptureDriver.cs) · [编码器](../Editor/QuickCapture/HoQuickCaptureMediaEncoder.cs)

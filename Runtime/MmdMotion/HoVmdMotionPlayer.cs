@@ -43,7 +43,14 @@ namespace Hollow.HoUnityTools.MmdMotion
         private readonly Dictionary<Transform, Vector3> bindPositions = new Dictionary<Transform, Vector3>();
         private readonly Dictionary<Transform, Quaternion> bindRotations = new Dictionary<Transform, Quaternion>();
         private readonly List<HoVmdShowIkFrame> showIkTrack = new List<HoVmdShowIkFrame>();
+        private readonly HashSet<HoIkConstraint> solved = new HashSet<HoIkConstraint>();
         private bool bindingsDirty = true;
+        private uint boundEnd;
+
+        // Reuse the sorted tracks after binding. Looking up duration must not
+        // rescan every bone and expression key of every performer each frame.
+        internal uint EndFrame => !animation ? 0 : !bindingsDirty ? boundEnd :
+            Math.Max(animation.LastBoneFrame, Math.Max(animation.LastMorphFrame, animation.LastShowIkFrame));
         private HoPmxPoseRig pmxPoseRig;
 
         public HoVmdAnimation Animation { get => animation; set { animation = value; bindingsDirty = true; } }
@@ -77,9 +84,7 @@ namespace Hollow.HoUnityTools.MmdMotion
             if (bindingsDirty) RebuildBindings();
             ApplyAtFrame(currentFrame);
             currentFrame += Time.deltaTime * frameRate;
-            uint end = animation.LastBoneFrame;
-            if (animation.LastMorphFrame > end) end = animation.LastMorphFrame;
-            if (animation.LastShowIkFrame > end) end = animation.LastShowIkFrame;
+            uint end = EndFrame;
             if (end > 0 && currentFrame > end)
             {
                 if (loop) currentFrame %= end;
@@ -96,12 +101,16 @@ namespace Hollow.HoUnityTools.MmdMotion
             // playback has begun must retain the original local bind transforms;
             // otherwise the current VMD rotation is multiplied in a second time.
             showIkTrack.Clear();
+            boundEnd = 0;
             if (animation == null) return;
             foreach (var frame in animation.boneFrames) Track(boneTracks, frame.boneName, frame);
             foreach (var frame in animation.morphFrames) Track(morphTracks, frame.morphName, frame);
             SortTracks(boneTracks, x => x.frame);
             SortTracks(morphTracks, x => x.frame);
             showIkTrack.AddRange(animation.showIkFrames.OrderBy(x => x.frame));
+            foreach (var track in boneTracks.Values) boundEnd = Math.Max(boundEnd, track[track.Count - 1].frame);
+            foreach (var track in morphTracks.Values) boundEnd = Math.Max(boundEnd, track[track.Count - 1].frame);
+            if (showIkTrack.Count != 0) boundEnd = Math.Max(boundEnd, showIkTrack[showIkTrack.Count - 1].frame);
             Transform root = ModelRoot;
             if (root == null) return;
             pmxPoseRig = root.GetComponent<HoPmxPoseRig>();
@@ -272,7 +281,7 @@ namespace Hollow.HoUnityTools.MmdMotion
         public void SolveIkNow()
         {
             // Profile aliases can refer to the same constraint more than once.
-            var solved = new HashSet<HoIkConstraint>();
+            solved.Clear();
             foreach (var control in ikControls.Values)
                 if (control != null && solved.Add(control)) control.SolveNow();
             if (pmxPoseRig != null) pmxPoseRig.EvaluateAppends();
