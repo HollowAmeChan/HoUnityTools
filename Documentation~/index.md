@@ -19,6 +19,7 @@
 | [服装与约束](rig.md) | 合并独立服装骨架、保留层级跟随、切换身体遮挡键。按运动来源选择外置 Transform、IK、弹簧、摆锤和注视。 |
 | [PMX 与材质](materials.md) | PMX 2.0 / 2.1、Ray 材质映射、专用材质槽和姿态 Prefab。查 FBX 描边顶点色与阴影响应曲线。 |
 | [动作与镜头](motion.md) | HoBody 动画 FBX、`.hocamera`、动作与相机 VMD、参考 PMX、Humanoid 重定向、足部 IK 与 BGM。 |
+| [编舞、选角与换台](choreography.md) | 同组播放 FBX、独立动画和 VMD。按槽换角色，保留多人走位，整组换舞台。 |
 | [多人演出与切镜](playback.md) | 从现有单人演出添加角色，共用镜头与 BGM。按相机同步切镜、后处理与角色受光。 |
 | [面捕与表情](hoface.md) | ARKit 52 预设、Value v1、IR v2、VTS 输入、Blender 权重预览、Unity 原始转发和角色运行组件。 |
 | [编辑器调试](editor.md) | 动画开关与预览、播放倍率、骨骼显示、Scene 相机同步、PhysBone 回写与 VRChat 构建清理。 |

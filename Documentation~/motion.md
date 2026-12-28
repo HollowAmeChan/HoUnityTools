@@ -1,6 +1,6 @@
 # 动作、重定向与镜头
 
-[功能手册](index.md) · [HoFBX](hofbx.md) · [PMX](materials.md) · [离线出片](capture.md)
+[功能手册](index.md) · [HoFBX](hofbx.md) · [PMX](materials.md) · [离线出片](capture.md) · [混合动作与换人](choreography.md)
 
 ## 输入选择
 

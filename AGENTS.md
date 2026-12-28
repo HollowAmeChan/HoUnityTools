@@ -8,7 +8,7 @@
 
 | 技能 | 适用范围 |
 | --- | --- |
-| [角色装配与演出](.agents/skills/ho-unity-character/SKILL.md) | 核对 HoFBX 装配、PMX 材质和 VMD 角色适配，定位姿态与表情冲突。 |
+| [角色装配与演出](.agents/skills/ho-unity-character/SKILL.md) | 核对 HoFBX 装配、PMX 材质、混合编舞、换人与走位，定位姿态和表情冲突。 |
 | [HoFaceStudio 联调](.agents/skills/hoface-studio/SKILL.md) | 用本机命令接口核对 Value 与 IR、录样回放、表情输出和预览状态。 |
 | [录制与 Warudo 构建](.agents/skills/ho-unity-delivery/SKILL.md) | 核对相机与录制设置，检查 Warudo 构建依赖和交付产物中的组件。 |
 

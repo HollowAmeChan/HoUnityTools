@@ -12,6 +12,7 @@
 | --- | --- |
 | [HoURP 管线](https://github.com/HollowAmeChan/HoUrp17.3.0/blob/main/Documentation~/index.md) | 准备 SRP Core 与 Shader Graph 17.3.0。显式安装 [Config 17.0.3](https://github.com/HollowAmeChan/HoUrpConfig17.0.3/blob/main/Documentation~/index.md)，再安装 HoURP 17.3.0。核对项目的默认与 Quality 管线。 |
 | [HoShader](https://github.com/HollowAmeChan/HoShader/blob/main/Documentation~/index.md) | [PMX 材质槽](materials.md)按需安装对应 Shader 包。材质面板使用同批 LWGUI。HoUrpExtension 随 HoShader 分发。 |
+| [编舞与换台](choreography.md) | 使用 HoUnityTools 的基础程序集和 Unity 动画模块。播放与选角不需要 HoLive、HoUrpExtension 或 Timeline。 |
 | [演出同步](playback.md) | 单人和多人使用同一序列。相机同步是可选程序集，按 `com.hoshader.urp-extension` 的 UPM 版本从 `0.1.1` 开始编译。旧版扩展和未安装扩展时仍可播放 VMD。 |
 | [HoLive](https://github.com/HollowAmeChan/HoShader/blob/main/HoLive/Documentation~/index.md) | 舞台器材与 JSON 编排需要 HoUrpExtension、Effect URP 和 Environment URP。 |
 | 角色组件 | 服装装配与外置 Transform 的独立程序集仅需 Unity。VRC 约束需要相应 SDK，构建清理需要 NDMF。Warudo FastBuild 需要 Warudo SDK 和 UMod。 |

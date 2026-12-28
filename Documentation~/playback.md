@@ -1,6 +1,6 @@
 # 一套时间带动多人、相机和画面
 
-[功能手册](index.md) · [VMD 角色适配](motion.md) · [离线出片](capture.md) · [安装条件](packages.md)
+[功能手册](index.md) · [VMD 角色适配](motion.md) · [离线出片](capture.md) · [安装条件](packages.md) · [混合动作与换人](choreography.md)
 
 一场演出放一个 **VMD Sequence Player**。第一个角色保存在序列上，其他角色各放一个 **VMD Actor**。角色共用同一秒数、一个镜头和一条音乐，每个人保留自己的模型、动作、表情、帧率、IK 和首帧准备时间。只有一个人时直接用原先的序列即可。
 
