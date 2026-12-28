@@ -12,6 +12,9 @@ namespace Hollow.HoUnityTools.Choreography
         internal readonly Animator Actor;
         internal readonly HoMotionClip Motion;
         readonly HoClipSampler sampler;
+        readonly HoMotionSchedule schedule;
+        readonly List<HoMotionCut> cuts;
+        readonly HoMotionLayers layers;
         readonly HoVmdActor vmd;
         readonly Transform hips;
         readonly Pose[] rest, referencePose;
@@ -63,8 +66,9 @@ namespace Hollow.HoUnityTools.Choreography
             }
         }
 
-        internal static void Check(Transform group, HoMotionPlayer.Binding binding, HoMotionClip motion)
+        internal static void Check(Transform group, HoMotionPlayer.Binding binding, HoChoreography.Part part)
         {
+            var motion = part.BaseMotion;
             var actor = binding.actor;
             if (!actor || actor.transform == group || !actor.transform.IsChildOf(group))
                 throw new InvalidOperationException($"{binding.slot} 需要编舞组下的独立 Animator。");
@@ -78,6 +82,8 @@ namespace Hollow.HoUnityTools.Choreography
                     throw new InvalidOperationException($"{binding.slot} 切换到原生片段后需解除 VMD 适配。");
                 if (motion.HasPath && !actor.GetBoneTransform(HumanBodyBones.Hips))
                     throw new InvalidOperationException($"{binding.slot} 缺少可访问的髋骨，请保留骨架层级。");
+                foreach (var layer in part.layers)
+                    HoMotionLayers.Resolve(actor, layer, motion.clip.humanMotion);
                 return;
             }
             var v = binding.vmd;
@@ -88,8 +94,9 @@ namespace Hollow.HoUnityTools.Choreography
                 throw new InvalidOperationException($"{binding.slot} 需要为此演员和参考 PMX 生成独立 VMD 适配。");
         }
 
-        internal HoMotionPerformer(HoMotionPlayer.Binding binding, HoMotionClip motion)
+        internal HoMotionPerformer(HoMotionPlayer.Binding binding, HoChoreography.Part part)
         {
+            var motion = part.BaseMotion;
             Actor = binding.actor;
             Motion = motion;
             vmd = binding.vmd;
@@ -118,7 +125,16 @@ namespace Hollow.HoUnityTools.Choreography
                 else
                 {
                     Actor.enabled = true;
-                    sampler = new HoClipSampler(Actor, motion.clip);
+                    if (part.sequence.Count == 0) sampler = new HoClipSampler(Actor, motion.clip);
+                    else
+                    {
+                        cuts = part.sequence;
+                        schedule = new HoMotionSchedule(cuts);
+                        var inputs = new AnimationClip[cuts.Count];
+                        for (int i = 0; i < inputs.Length; ++i) inputs[i] = cuts[i].Clip;
+                        sampler = new HoClipSampler(Actor, inputs);
+                    }
+                    if (part.layers.Count != 0) layers = new HoMotionLayers(Actor, part);
                 }
             }
             catch
@@ -135,9 +151,13 @@ namespace Hollow.HoUnityTools.Choreography
             Vector2 position;
             if (sampler != null)
             {
-                sampler.Sample(seconds);
+                var m = schedule != null ? schedule.At(seconds, true) : new HoMotionSchedule.Mix(0, seconds);
+                layers?.BeforeBase();
+                sampler.Sample(m.Time, m.First, m.Second, m.Next, m.Blend);
+                layers?.Sample(seconds);
                 if (!Motion.HasPath) return;
-                position = Motion.PositionAt(seconds);
+                position = cuts == null ? Motion.PositionAt(m.Time) : cuts[m.First].Position(m.Time);
+                if (m.Second >= 0) position = Vector2.Lerp(position, cuts[m.Second].Position(m.Next), m.Blend);
             }
             else
             {
@@ -159,6 +179,7 @@ namespace Hollow.HoUnityTools.Choreography
         public void Dispose()
         {
             if (!Claimed.Remove(Actor)) return;
+            layers?.Dispose();
             sampler?.Dispose();
             if (vmd && referencePose != null)
             {

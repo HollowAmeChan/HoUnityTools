@@ -92,7 +92,7 @@ namespace Hollow.HoUnityTools.Editor.Choreography
             {
                 player.Validate();
                 foreach (var part in player.choreography.parts)
-                    if (part.motion.clip && part.motion.clip.humanMotion && !part.motion.HasPath)
+                    if (part.BaseMotion.clip && part.BaseMotion.clip.humanMotion && !part.BaseMotion.HasPath)
                         EditorGUILayout.HelpBox($"{part.slot} 沿用动画位移。换身高后如需保持原队形，请在动作素材采集走位。", MessageType.Warning);
             }
             catch (Exception e) { EditorGUILayout.HelpBox(e.Message, MessageType.Info); }

@@ -1,6 +1,6 @@
 ---
 name: ho-unity-character
-description: 在 HoUnityTools 中装配或排查角色 FBX、服装、HoAux 约束、PMX 材质、FBX 与 VMD 混合编舞、换角走位和 VMD 重定向。适用于判断 Blender 导出、Unity 绑定或最终姿态哪一环产生差异。
+description: 在 HoUnityTools 中装配或排查角色 FBX、服装、HoAux 约束、PMX 材质、FBX 与 VMD 混合编舞、全身动作拼接、上身分层、修前与修后差值、换角走位和 VMD 重定向。适用于判断 Blender 导出、Unity 绑定或最终姿态哪一环产生差异。
 ---
 
 # 角色与动作
@@ -16,6 +16,13 @@ description: 在 HoUnityTools 中装配或排查角色 FBX、服装、HoAux 约�
 
 - [编舞与换人](../../../Documentation~/choreography.md)　先按演员槽、源骨架和时间关联动作，检查首帧走位和帧率。Humanoid 片段按源 Avatar 采集 XZ，VMD 与参考 PMX 配对。外部工具生成的动画另存后重新采集。逐槽替换，核对其他演员不变，整组换台再检查头、手、髋、脚与真实地面。交给导演前做乱序定位、切镜和停止恢复。角色姿态、穿插与实拍构图分别判断。
 - [VMD 多人演出](../../../Documentation~/playback.md)　保留一份主序列。每名新增演员用独立 Animator、动作播放器、适配和 IK，编辑器脚本通过 `HoVmdSequenceBuilder.CreateActor` 与 `ConfigureActor` 生成。比较不同帧率下同一秒的姿态和表情，核对重建后相机、音乐及其他角色不变。静帧检查要在可丢弃副本上处理自动服装装配。
+
+## 用脚本编排动作
+
+1. 先区分修改单条素材与组合已完成的动作。修手、补帧或制作关键姿态由动作工具输出新片段。剪辑用[脚本示例](../../../Documentation~/motion-tracks.md)，独立安装技能时在 HoUnityTools 包的 `Documentation~/motion-tracks.md` 查同一份示例。按任务临时生成 C#，保留输入，避免引入长期的舞台脚本或人工编辑器。
+2. 复制编舞，按槽取 `part`。已有主轨时检查 `part.sequence`，别误改备用的 `motion`。全身用 `Cut`，局部用 `Layer` 和 `Add`。同轨按时间递增，相交会淡化。将含末帧的标注换为 `[首帧 / fps, (末帧 + 1) / fps)`。区分原片秒数和演出秒数。已有走位不要逐人归零。校准 VMD 保留单独槽，避免直接参加原生剪辑。
+3. 想要换成成品姿势时用覆盖。要把修改量带到另一段舞上时用 `HoMotionBlend.Additive` 加 `Add(B, at).RelativeTo(A)`，A、B 都是绝对片段，参考时钟对齐。已有进出权重就不另加淡化。Humanoid 选部位和单关节权重，Generic 明确填写同骨架相对路径。不要把手腕自动扩展到手指。
+4. 检查编舞和播放器的 `Validate()`。在副本上静音、恢复和乱序重采，记录接点、选中关节、髋脚、其他演员和窗口外的差异。结束时在 `finally` 中 `Stop()` 并恢复现场，需保存时使用独立文件名。无实际回读时写清尚未验证的环节。
 
 ## 结果
 

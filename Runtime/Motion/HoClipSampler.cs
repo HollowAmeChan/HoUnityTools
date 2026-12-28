@@ -11,31 +11,46 @@ namespace Hollow.HoUnityTools.Choreography
         readonly Animator actor;
         readonly AnimatorCullingMode culling;
         readonly bool rootMotion;
-        readonly double length;
+        readonly AnimationClipPlayable[] inputs;
+        readonly double[] limits;
+        readonly Vector3 origin;
+        readonly Quaternion facing;
         PlayableGraph graph;
-        AnimationClipPlayable playable;
+        AnimationMixerPlayable mixer;
+        int previous = -1, outgoing = -1;
 
-        public HoClipSampler(Animator target, AnimationClip clip)
+        public HoClipSampler(Animator target, params AnimationClip[] clips)
         {
             actor = target;
             culling = actor.cullingMode;
             rootMotion = actor.applyRootMotion;
-            // Looping clips wrap exactly at length. Only the group may loop, so hold the
-            // last representable sample before that boundary without editing the source asset.
-            length = clip.isLooping && clip.length > 0f
-                ? BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(clip.length) - 1)
-                : clip.length;
+            origin = actor.transform.localPosition;
+            facing = actor.transform.localRotation;
+            inputs = new AnimationClipPlayable[clips.Length];
+            limits = new double[clips.Length];
             try
             {
                 actor.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 actor.applyRootMotion = true;
                 graph = PlayableGraph.Create("Ho Motion");
                 graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-                playable = AnimationClipPlayable.Create(graph, clip);
-                playable.SetApplyFootIK(false);
-                playable.SetApplyPlayableIK(false);
-                playable.SetSpeed(0);
-                AnimationPlayableOutput.Create(graph, "Pose", actor).SetSourcePlayable(playable);
+                if (clips.Length > 1) mixer = AnimationMixerPlayable.Create(graph, clips.Length);
+                for (int i = 0; i < clips.Length; ++i)
+                {
+                    var clip = clips[i];
+                    // Keep looping imports on their final pose. Only the group may loop.
+                    limits[i] = clip.isLooping && clip.length > 0f
+                        ? BitConverter.Int32BitsToSingle(BitConverter.SingleToInt32Bits(clip.length) - 1)
+                        : clip.length;
+                    var input = inputs[i] = AnimationClipPlayable.Create(graph, clip);
+                    input.SetApplyFootIK(false);
+                    input.SetApplyPlayableIK(false);
+                    input.SetSpeed(0);
+                    if (clips.Length > 1) mixer.ConnectInput(i, input, 0, 0);
+                }
+                var output = AnimationPlayableOutput.Create(graph, "Pose", actor);
+                if (clips.Length > 1) output.SetSourcePlayable(mixer);
+                else output.SetSourcePlayable(inputs[0]);
                 graph.Play();
             }
             catch
@@ -45,9 +60,27 @@ namespace Hollow.HoUnityTools.Choreography
             }
         }
 
-        public void Sample(double seconds)
+        public void Sample(double seconds, int first = 0, int second = -1, double next = 0, float mix = 0)
         {
-            playable.SetTime(Math.Max(0, Math.Min(seconds, length)));
+            if (inputs.Length > 1)
+            {
+                // Unity mixes root deltas, including the last time of an inactive input.
+                // Evaluate every participating delta from the same origin in one graph pass.
+                actor.transform.SetLocalPositionAndRotation(origin, facing);
+                inputs[first].SetTime(0);
+                if (previous >= 0 && previous != first && previous != second) mixer.SetInputWeight(previous, 0);
+                if (outgoing >= 0 && outgoing != first && outgoing != second) mixer.SetInputWeight(outgoing, 0);
+                mixer.SetInputWeight(first, 1 - mix);
+                if (second >= 0)
+                {
+                    inputs[second].SetTime(0);
+                    inputs[second].SetTime(Math.Max(0, Math.Min(next, limits[second])));
+                    mixer.SetInputWeight(second, mix);
+                }
+                previous = first;
+                outgoing = second;
+            }
+            inputs[first].SetTime(Math.Max(0, Math.Min(seconds, limits[first])));
             graph.Evaluate(0);
         }
 

@@ -6,9 +6,9 @@
 
 | 组合 | 预期 |
 | --- | --- |
-| 不安装扩展 | 25 项基础用例通过，不编译相机联动程序集 |
+| 不安装扩展 | 44 项基础用例通过，不编译相机联动程序集 |
 | 安装缺少时间表接口的 0.1.0 | 同上 |
-| 扩展 0.1.1，未装 HoLive 和 Unity Timeline | 25 项基础用例与 7 项联动用例均通过 |
+| 扩展 0.1.1，未装 HoLive 和 Unity Timeline | 44 项基础用例与 7 项联动用例均通过 |
 
 用例覆盖不同源帧率、共用角色冲突、最长预热与动作时长、暂停和外部采样、稠密打键、回跳、30/24/60 与 30000/1001 输出帧率、导演覆盖、两台相机、角色重排、重绑、销毁和恢复。另运行调速测试覆盖音乐、播放倍率、手动接管和两种域重载设置。
 
@@ -16,9 +16,15 @@
 
 [MotionPlayerTests.cs](MotionPlayerTests.cs) 用独立动画验证演员重名、稳定槽位、空表逐个选角、单人暂停与片尾重播、重复槽与非法来源、跨组和嵌套骨架、时间戳、运行时换人回滚、短轨末姿保持、停用还原与并发所有权。12 项与原 13 项共同进入基础测试。用 30 fps 同源三人素材再检查全曲 7,696 点、12 次跳播、单槽换人、统一场地变换和修补成品的未修改段。具体数据与覆盖范围见[长期记录](../../docs/MotionPlan.md)。
 
+### 2026-12-28 分段与局部动作
+
+[MotionTrackTests.cs](MotionTrackTests.cs) 新增 15 项。生成不依赖外部模型的 Generic 动画，检查裁剪、速度、空档、精确接点、重叠、遮罩、顺序、关节强度、静音恢复、同步和固定参考、换角、时长、缺失曲线防累积、错误输入和采样骨架释放。[HumanMotionTrackTests.cs](HumanMotionTrackTests.cs) 在编辑器 Play Mode 用代码生成 Avatar 和人形动画，再验证跨重叠区回跳、手腕覆盖与差值、拒绝写入髋部以及接点的 XZ。合计 44 项基础测试。手工复核步骤见[使用手册](../../Documentation~/motion-tracks.md#交付前检查)。
+
+有真实素材时，再用同一全曲的不同截段做交叉淡化，保留一名 VMD 演员。在两处重叠区内叠上手势和点头，重开场景。对照不剪辑的顺播、从片尾回跳、另一副 Avatar、挂在场地原点的同组演员。把已做过进出淡化的 A/B 片段直接作为参考和目标，检查叠加结果与 B 的局部旋转。素材、私有场景和一次性脚本均不随包分发。
+
 ### 验证按需安装
 
-先用 Unity 自带 URP 和 HoUnityTools 的本地安装包跑基础测试。在同一个工程换成 HoURP 和配置包，安装 HoUrpExtension 并加入 Integration 测试，复跑 32 项。随后把 Integration 测试移出 Assets，撤下扩展，恢复自带 URP，再跑 25 项。检查 packages-lock.json 确认没有 HoLive 与 Timeline。最后检查 Library/ScriptAssemblies 中没有残留的 HoUnityTools.Playback.URP 程序集。整个过程使用同一份 HoUnityTools 安装包。
+先用 Unity 自带 URP 和 HoUnityTools 的本地安装包跑基础测试。在同一个工程换成 HoURP 和配置包，安装 HoUrpExtension 并加入 Integration 测试，复跑 51 项。随后把 Integration 测试移出 Assets，撤下扩展，恢复自带 URP，再跑 44 项。检查 packages-lock.json 确认没有 HoLive 与 Timeline。最后检查 Library/ScriptAssemblies 中没有残留的 HoUnityTools.Playback.URP 程序集。整个过程使用同一份 HoUnityTools 安装包。
 
 ## 实景复核
 

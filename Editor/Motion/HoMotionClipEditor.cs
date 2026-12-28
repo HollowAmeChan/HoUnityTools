@@ -120,6 +120,11 @@ namespace Hollow.HoUnityTools.Editor.Choreography
                 var dance = (HoChoreography)target;
                 try { dance.Validate(); }
                 catch (Exception e) { EditorGUILayout.HelpBox(e.Message, MessageType.Info); return; }
+                foreach (var part in dance.parts)
+                    if (part.sequence.Count != 0 || part.layers.Count != 0)
+                        EditorGUILayout.LabelField(part.slot, (part.sequence.Count > 0
+                            ? $"主轨 {part.sequence.Count} 段（优先于单动作）"
+                            : "单动作") + $"，局部 {part.layers.Count} 层");
                 if (!GUILayout.Button("在场景中新建编舞组")) return;
                 var root = new GameObject(dance.name);
                 Undo.RegisterCreatedObjectUndo(root, "新建编舞组");

@@ -8,7 +8,7 @@
 
 | 需要核对 | 记录 |
 | --- | --- |
-| 动作素材、多人选角、换台、制作工具与舞台分工 | [长期计划、进度和验收](MotionPlan.md) · [使用手册](../Documentation~/choreography.md) |
+| 动作素材、剪辑、多人选角、换台与舞台分工 | [长期计划、进度和验收](MotionPlan.md) · [选角](../Documentation~/choreography.md) · [脚本剪辑](../Documentation~/motion-tracks.md) |
 | 组件职责、序列化、导入选项和 Inspector 实现 | [专题记录](guides/README.md) · [编辑器 UI 约定](guides/EDITOR_UI_SYSTEM.md) |
 | HoFace 制作端、运行端及旧规格的变迁 | [面捕研发索引](face-tracking/README.md) · [Value 与 IR 架构](face-tracking/HOFACE_VALUE_IR_ARCHITECTURE.md) · [VTS 角色组件](face-tracking/VTS_COMPONENT_ARCHITECTURE.md) |
 | 已复现的 Unity 时序、资产引用与构建问题 | [排错记录](pitfalls/README.md) · [VRC 组件白名单](pitfalls/VRC_BUILD_COMPONENT_WHITELIST.md) · [播放调参回写](pitfalls/PLAYMODE_VALUE_ROUNDTRIP.md) |

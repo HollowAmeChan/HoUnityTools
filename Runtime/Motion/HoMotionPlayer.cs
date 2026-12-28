@@ -60,13 +60,13 @@ namespace Hollow.HoUnityTools.Choreography
             {
                 var binding = Find(part.slot);
                 if (binding == null) throw new InvalidOperationException($"尚未绑定演员槽 {part.slot}。");
-                CheckActor(binding, part.motion);
+                CheckActor(binding, part);
             }
         }
 
-        void CheckActor(Binding binding, HoMotionClip motion)
+        void CheckActor(Binding binding, HoChoreography.Part part)
         {
-            HoMotionPerformer.Check(transform, binding, motion);
+            HoMotionPerformer.Check(transform, binding, part);
             var actor = binding.actor.transform;
             foreach (var other in cast)
             {
@@ -87,8 +87,8 @@ namespace Hollow.HoUnityTools.Choreography
             {
                 foreach (var part in choreography.parts)
                 {
-                    performers.Add(part.slot, new HoMotionPerformer(Find(part.slot), part.motion));
-                    Duration = Math.Max(Duration, part.motion.Duration);
+                    performers.Add(part.slot, new HoMotionPerformer(Find(part.slot), part));
+                    Duration = Math.Max(Duration, part.Duration);
                 }
             }
             catch
@@ -107,7 +107,7 @@ namespace Hollow.HoUnityTools.Choreography
             var binding = Find(slot);
             if (binding != null && binding.actor == actor && binding.vmd == vmd && actor) return;
             var candidate = new Binding { slot = slot, actor = actor, vmd = vmd };
-            CheckActor(candidate, part.motion);
+            CheckActor(candidate, part);
             if (!IsBound)
             {
                 if (binding == null) cast.Add(candidate);
@@ -120,7 +120,7 @@ namespace Hollow.HoUnityTools.Choreography
             HoMotionPerformer next = null;
             try
             {
-                next = new HoMotionPerformer(candidate, part.motion);
+                next = new HoMotionPerformer(candidate, part);
                 next.Sample(SampledTime.Seconds, true);
             }
             catch

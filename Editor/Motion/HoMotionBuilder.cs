@@ -118,7 +118,7 @@ namespace Hollow.HoUnityTools.Editor.Choreography
                 var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root.transform);
                 Undo.RegisterCreatedObjectUndo(model, title);
                 var actor = model.GetComponent<Animator>();
-                var motion = part.motion;
+                var motion = part.BaseMotion;
                 HoVmdActor driver = null;
                 if (motion.vmd)
                 {
@@ -131,7 +131,7 @@ namespace Hollow.HoUnityTools.Editor.Choreography
                     HoVmdSequenceBuilder.ConfigureActor(driver);
                 }
                 var next = new HoMotionPlayer.Binding { slot = slot, actor = actor, vmd = driver, generated = root.transform };
-                HoMotionPerformer.Check(player.transform, next, motion);
+                HoMotionPerformer.Check(player.transform, next, part);
                 if (old)
                 {
                     root.transform.localPosition = old.localPosition;

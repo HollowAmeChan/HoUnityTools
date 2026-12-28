@@ -27,7 +27,7 @@ namespace Hollow.HoUnityTools.Choreography
         {
             get
             {
-                if (clip) return clip.length + 1d / clip.frameRate;
+                if (clip) return HoMotionSection.Length(clip);
                 if (!vmd) return 0;
                 uint last = Math.Max(vmd.LastBoneFrame, vmd.LastShowIkFrame);
                 if (expression) last = Math.Max(last, Math.Max(expression.LastBoneFrame, expression.LastMorphFrame));
