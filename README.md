@@ -67,6 +67,8 @@ HoUnityTools 是一套 **Unity 角色制作与演出工具**。它接收 [HoTool
 
 ## 安装与渲染配套
 
+**[下载 AI 技能][download]**　从同一发布页下载 `HoUnityTools-Skills-v*.zip`。解压后按需将角色装配与编舞、录制交付或 HoFaceStudio 对应的技能文件夹复制到项目根目录的 `.agents/skills/`。
+
 从 [GitHub Releases][download] 下载 `com.hollow.hounitytools-*.tgz`，用 **Package Manager → Install package from tarball** 安装。常用面板在 `HoUnityTools` 菜单，组件在 `Add Component → HoUnityTools`。通过 **HoUnityTools → Ho 渲版本信息** 核对[日期版本与源提交][release]。
 
 - **Unity 工程**　[包清单][manifest]声明 Unity 2021.3.18f1。当前[编辑器程序集][editor]直接引用 URP，VMD 序列生成器使用 URP 相机 API。仅安装工具包不会自动安装 URP 或材质包。

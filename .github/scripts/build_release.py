@@ -7,6 +7,7 @@ import argparse
 from datetime import datetime, timezone
 import gzip
 import hashlib
+from importlib.util import module_from_spec, spec_from_file_location
 import io
 import json
 import os
@@ -15,6 +16,10 @@ import re
 import subprocess
 import tarfile
 
+# The tests and UPM checkers also import this script by file path.
+skills_spec = spec_from_file_location("skills_release", Path(__file__).with_name("skills_release.py"))
+skills_release = module_from_spec(skills_spec)
+skills_spec.loader.exec_module(skills_release)
 
 EXCLUDED_DIRECTORIES = {
     ".git", ".github", ".agents", ".vscode", ".idea", "__pycache__",
@@ -48,6 +53,7 @@ def is_excluded(path: PurePosixPath) -> bool:
         parts[0] in EXCLUDED_DIRECTORIES
         or any(p in {"__pycache__", "node_modules"} or (p.startswith(".") and p != ".icon.png") for p in parts)
         or PurePosixPath(parts[-1]).suffix.lower() in EXCLUDED_SUFFIXES
+        or PurePosixPath(parts[-1]).match("*-Skills-v*.zip")
         or parts[-1] in {"AGENTS.md", "RELEASING.md"}
     )
 
@@ -214,6 +220,11 @@ def build(root: Path, output: Path, version: str, commit: str | None = None,
         })
     if not names:
         raise ValueError("Release contains no packages")
+    # Add the companion archive only to the release, never to a package's version_info.json.
+    skills = skills_release.build(root, output, manifest)
+    if skills:
+        manifest["skills"] = skills
+        skills_release.verify(output, manifest)
     (output / "release-manifest.json").write_bytes(json_bytes(manifest))
     checksums = [
         f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}"
@@ -227,8 +238,7 @@ def build(root: Path, output: Path, version: str, commit: str | None = None,
         "## 安装", "",
         "下载所需模块的 `.tgz`，在 Unity 的 Package Manager 中选择 **Install package from tarball** "
         "（旧版名为 **Add package from tarball**）。请下载这里上传的安装包。", "",
-        "如果提供 `.unitypackage`，也可以选择它导入 Assets；同一个包只选一种安装方式。"
-        "lilToon 与 lilToon-Ho 共用包名和 GUID，只能安装其中一个。", "",
+        *(skills_release.release_notes(manifest) if skills else []),
         "## 版本对齐", "",
         "配布时记录每个仓库的日期发布号和提交号；不同仓库同日发布不代表已经通过组合兼容性验证。"
         "HoUnityTools 的 `HoUnityTools > Ho 渲版本信息` 可复制已安装版本清单。", "",
@@ -255,6 +265,8 @@ def main() -> None:
     version = args.version or datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     manifest = build(root, args.output.resolve(), version, args.commit, args.worktree)
     print(f"Built {manifest['release_name']} ({manifest['commit']})")
+    if "skills" in manifest:
+        print(f"  {manifest['skills']['file']} ({len(manifest['skills']['entries'])} skills)")
     for package in manifest["packages"]:
         for artifact in package["artifacts"]:
             print(f"  {artifact['file']} ({artifact['bytes']} bytes)")
