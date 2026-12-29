@@ -1,0 +1,390 @@
+// Non-destructive three-way trials. Plan -> Try -> Verify, with a fresh editor for each phase.
+#if UNITY_EDITOR
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+#pragma warning disable 0649
+public static partial class HoRevisionProbe
+{
+    [Serializable] class Version
+    {
+        public string path, guid, fileHash, metaHash, dependencies, focus, assembly;
+        public string[] slots;
+        public Geometry data;
+    }
+    [Serializable] class Proposal
+    {
+        public string requestHash, unity, disposition, blocked;
+        public Version basis, incoming, current;
+        public float keyOutsideCurrentBounds;
+        public bool ready;
+    }
+    [Serializable] class Receipt
+    {
+        public string planHash, variant, variantHash, mesh, meshHash, before, after, restored, dependencies;
+        public string baseAsset, candidateAsset, variantMetaHash, meshMetaHash, structure;
+        public int objects, components;
+        public bool differentAfterInstantiation;
+        public bool sourceUnchanged, returnedToOriginal, coldReload;
+        public int renderers, slots;
+        public Geometry measured;
+        public string[] modifications;
+    }
+    sealed class Trial
+    {
+        public Request spec;
+        public string dir, requestHash;
+        public GameObject basis, incoming, current;
+        public string Root => "Assets/HoRevisionChecks/"+spec.id;
+        public string Output => Root+"/"+Path.GetFileName(spec.current);
+        public string NewMesh => Root+"/Delta.asset";
+    }
+    static Trial Open(string requestFile)
+    {
+        Batch();
+        var raw=File.ReadAllText(requestFile,Encoding.UTF8);
+        var c=JsonUtility.FromJson<Request>(raw);
+        Check(c!=null && c.version==1 && c.project==Path.GetFullPath(".").Replace('\\','/').TrimEnd('/'),
+              "Bind the request to this exact project");
+        Check(c.watch!=null && c.watch.Length<=64 && c.watch.All(x=>!string.IsNullOrEmpty(x))
+              && c.watch.Distinct().Count()==c.watch.Length, "Specify unique watched properties");
+        Check(!string.IsNullOrEmpty(c.renderer) && !c.renderer.Contains("\\")
+              && (c.renderer=="." || c.renderer.Split('/').All(x=>x.Length>0 && x!="." && x!="..")),
+              "Select a single renderer path, relative to the actor root");
+        Check((c.operation=="key" && !string.IsNullOrEmpty(c.key) && c.slot==-1)
+              || (c.operation=="slot" && c.slot>=0 && string.IsNullOrEmpty(c.key))
+              || (c.operation=="mesh" && c.slot==-1 && string.IsNullOrEmpty(c.key)),
+              "Specify one key, one entire mesh or one material slot");
+        return new Trial {spec=c,dir=DirectoryName(c.id),requestHash=TextHash(raw),
+            basis=Asset(c.basis,true), incoming=Asset(c.incoming,true), current=Asset(c.current)};
+    }
+    static SkinnedMeshRenderer Target(GameObject actor,Request request)
+    {
+        var found=actor.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+            .Where(r=>Relative(r.transform,actor.transform)==request.renderer).ToArray();
+        Check(found.Length==1 && found[0].sharedMesh, "Missing or ambiguous target "+request.renderer);
+        UniquePath(found[0].transform,actor.transform);
+        return found[0];
+    }
+    static string SlotValue(Material m)
+    {
+        Check(m && m.shader && EditorUtility.IsPersistent(m) && m.shader.name!="Hidden/InternalErrorShader",
+              "Expected a saved material with a resolved shader");
+        var p=AssetDatabase.GetAssetPath(m);
+        Check(!string.IsNullOrEmpty(p),"Cannot resolve material");
+        return Id(m)+"|"+AssetDatabase.GetAssetDependencyHash(p);
+    }
+    static Version DescribeVersion(GameObject actor,Request c)
+    {
+        string p=AssetDatabase.GetAssetPath(actor);
+        var r=Target(actor,c);
+        var v=new Version {path=p,guid=Id(actor), fileHash=Hash(p),metaHash=Hash(p+".meta"),
+            dependencies=AssetDatabase.GetAssetDependencyHash(p).ToString(),
+            slots=r.sharedMaterials.Select(Id).ToArray(),
+            assembly=TextHash(Capture(actor,"asset",c.watch)),
+            data=Measure(r,actor.transform,c.operation=="key"?c.key:null)};
+        if(c.operation=="key") v.focus=v.data.selected;
+        if(c.operation=="mesh") v.focus=TextHash(JsonUtility.ToJson(v.data));
+        if(c.operation=="slot")
+        {
+            Check(c.slot<v.slots.Length && c.slot<r.sharedMesh.subMeshCount, "Slot has no matching submesh");
+            v.focus=SlotValue(r.sharedMaterials[c.slot]);
+        }
+        return v;
+    }
+    static Proposal Build(Trial t)
+    {
+        var c=t.spec;
+        var p=new Proposal {requestHash=t.requestHash, unity=Application.unityVersion};
+        try
+        {
+            p.basis=DescribeVersion(t.basis,c);
+            p.incoming=DescribeVersion(t.incoming,c);
+            p.current=DescribeVersion(t.current,c);
+            var a=p.basis; var b=p.incoming; var d=p.current;
+            p.disposition=b.focus==d.focus ? (a.focus==d.focus ? "equal" : "converged")
+                          : a.focus==b.focus ? "local" : a.focus==d.focus ? "source" : "conflict";
+            foreach(var v in new[]{a,b})
+            {
+                Check(v.data.domain==d.data.domain,"Different topology, UVs, colors, skin or joint binding");
+                if(c.operation!="slot")
+                    Check(v.data.names==d.data.names,"Shape order or names changed");
+                if(c.operation=="key")
+                    Check(v.data.surface==d.data.surface,"Base positions, normals or tangents changed");
+                if(c.operation=="slot")
+                {
+                    Check(v.data.surface==d.data.surface && v.slots.Length==d.slots.Length,
+                          "Slot layout or base geometry changed");
+                    Check(Target(v==a?t.basis:t.incoming,c).sharedMaterials[c.slot].shader
+                          ==Target(t.current,c).sharedMaterials[c.slot].shader,"Different shaders need a separate review");
+                }
+            }
+            Check(p.disposition=="source","Preserve current item: "+p.disposition);
+            if(c.operation=="key")
+            {
+                p.keyOutsideCurrentBounds=KeyExcess(Target(t.current,c).sharedMesh,Target(t.incoming,c).sharedMesh,c.key);
+                Check(p.keyOutsideCurrentBounds<=1e-6f,"Key leaves the original mesh bounds");
+            }
+            p.ready=true;
+        }
+        catch (InvalidDataException e) {p.blocked=e.Message;}
+        return p;
+    }
+    public static void Plan() => PlanRequest(Argument("-hoRequest"));
+    public static void PlanRequest(string requestFile)
+    {
+        var t=Open(requestFile);
+        Fresh(t.dir);
+        var proposal=Build(t);
+        Write(t.dir+"/plan.json",JsonUtility.ToJson(proposal,true));
+        Check(proposal.ready,proposal.blocked);
+    }
+    static string Authorize(Trial t,string expectedHash,out Proposal plan)
+    {
+        string path=t.dir+"/plan.json";
+        Safe(path);
+        string sha=Hash(path);
+        Check(sha==expectedHash,"Wrong plan fingerprint");
+        plan=Build(t);
+        Check(plan.ready && JsonUtility.ToJson(plan,true)==File.ReadAllText(path,Encoding.UTF8),
+              "Inputs or selection changed. Review a fresh plan.");
+        return sha;
+    }
+    static void Transfer(SkinnedMeshRenderer r, Request c, Mesh mesh, Material mat)
+    {
+        if(c.operation=="slot")
+        {
+            var slots=r.sharedMaterials;
+            slots[c.slot]=mat;
+            r.sharedMaterials=slots;
+            return;
+        }
+        float[] values=Enumerable.Range(0,r.sharedMesh.blendShapeCount).Select(r.GetBlendShapeWeight).ToArray();
+        r.sharedMesh=mesh;
+        Check(mesh.blendShapeCount==values.Length,"Unexpected shape count");
+        for(int i=0;i<values.Length;i++)
+            if(r.GetBlendShapeWeight(i)!=values[i]) r.SetBlendShapeWeight(i,values[i]);
+    }
+    static void CreateVariant(Trial t)
+    {
+        var c=t.spec;
+        var prior=Target(t.current,c);
+        var change=Target(t.incoming,c);
+        Fresh(t.Root);
+        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+        Mesh mesh=change.sharedMesh;
+        if(c.operation=="key")
+        {
+            mesh=CopyOne(prior.sharedMesh,mesh,c.key);
+            Check(!File.Exists(t.NewMesh) && !File.Exists(t.NewMesh+".meta"),"Occupied destination mesh");
+            AssetDatabase.CreateAsset(mesh,t.NewMesh);
+            Check(AssetDatabase.GetAssetPath(mesh)==t.NewMesh,"Could not persist mesh");
+        }
+        var scene=EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var obj=(GameObject)PrefabUtility.InstantiatePrefab(t.current,scene);
+            var r=Target(obj,c);
+            Transfer(r,c,mesh,c.operation=="slot"?change.sharedMaterials[c.slot]:null);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(r);
+            Check(!File.Exists(t.Output) && !File.Exists(t.Output+".meta"),"Occupied destination prefab");
+            PrefabUtility.SaveAsPrefabAsset(obj,t.Output,out bool ok);
+            Check(ok,"Could not create variant");
+        }
+        finally {EditorSceneManager.ClosePreviewScene(scene);}
+        AssetDatabase.ImportAsset(t.Output,ImportAssetOptions.ForceSynchronousImport);
+    }
+
+    static string[] VerifyOverrides(Trial t,GameObject variant)
+    {
+        Check(PrefabUtility.GetPrefabAssetType(variant)==PrefabAssetType.Variant &&
+              PrefabUtility.GetCorrespondingObjectFromSource(variant)==t.current,"Unexpected variant parent");
+        var mods=PrefabUtility.GetPropertyModifications(variant);
+        var target=Target(t.current,t.spec);
+        var path=t.spec.operation=="slot" ? "m_Materials.Array.data["+t.spec.slot+"]" : "m_Mesh";
+        int chosen=0;
+        var result=new List<string>();
+        foreach(var m in mods)
+        {
+            var k=m.propertyPath;
+            if (m.target==target && k==path) chosen++;
+            else if (m.target==t.current.transform)
+                Check(k.StartsWith("m_LocalPosition.") || k.StartsWith("m_LocalRotation.") ||
+                      k.StartsWith("m_LocalEulerAnglesHint.") || k=="m_RootOrder","Unexpected transform override "+k);
+            else
+                Check(m.target==t.current && k=="m_Name", "Unexpected variant override "+Id(m.target)+" "+k);
+            result.Add(Id(m.target)+" "+k);
+        }
+        Check(chosen==1,"Expected exactly one selected renderer override");
+        var source=t.current.transform; var dest=variant.transform;
+        Check(source.localPosition==dest.localPosition && source.localScale==dest.localScale &&
+              source.localRotation==dest.localRotation && source.name==dest.name,"Root transform changed");
+        return result.ToArray();
+    }
+
+    // Compare like with like. ExecuteAlways can install property blocks on both instances.
+    static string Preview(GameObject variant, Request c)
+    {
+        var scene=EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var obj=(GameObject)PrefabUtility.InstantiatePrefab(variant,scene);
+            return TextHash(Capture(obj,"asset",c.watch));
+        }
+        finally {EditorSceneManager.ClosePreviewScene(scene);}
+    }
+    // Compare saved object and component structure, including inactive attachments.
+    // Property-level scope is checked separately against the variant's actual overrides.
+    static string Structure(GameObject asset, out int objects, out int components)
+    {
+        using(var hash=new StreamHash())
+        {
+            var all=asset.GetComponentsInChildren<Transform>(true);
+            objects=all.Length;
+            components=0;
+            hash.Add(objects);
+            foreach(var t in all)
+            {
+                hash.Add(t.name);
+                hash.Add(t.childCount);
+                hash.Add(t.gameObject.activeSelf ? 1 : 0);
+                hash.Add(t.gameObject.layer);
+                hash.Add(t.gameObject.tag);
+                hash.Add(t.localPosition);
+                var q=t.localRotation;
+                hash.Add(new Vector4(q.x,q.y,q.z,q.w));
+                hash.Add(t.localScale);
+                var items=t.GetComponents<Component>();
+                components+=items.Length;
+                hash.Add(items.Length);
+                foreach(var component in items)
+                {
+                    Check(component,"Unresolved component at "+Relative(t,asset.transform));
+                    hash.Add(component.GetType().AssemblyQualifiedName);
+                }
+            }
+            return hash.Finish();
+        }
+    }
+    static void CompareAssets(GameObject current,GameObject variant,Request c,Receipt r)
+    {
+        r.structure=Structure(current,out r.objects,out r.components);
+        Check(Structure(variant,out _,out _)==r.structure,"Hierarchy, attachments or component layout changed");
+        var old=Observe(current,"asset",c.watch);
+        var next=Observe(variant,"asset",c.watch);
+        var a=old.renderers.Single(x=>x.type==nameof(SkinnedMeshRenderer) && x.path==c.renderer);
+        var b=next.renderers.Single(x=>x.type==nameof(SkinnedMeshRenderer) && x.path==c.renderer);
+        r.baseAsset=TextHash(JsonUtility.ToJson(old,true));
+        r.candidateAsset=TextHash(JsonUtility.ToJson(next,true));
+        if (c.operation=="slot") a.slots[c.slot]=b.slots[c.slot];
+        else a.mesh=b.mesh;
+        Check(r.baseAsset!=r.candidateAsset && TextHash(JsonUtility.ToJson(old,true))==r.candidateAsset,
+              "Unselected renderer, slot or shape weight changed on the saved variant");
+    }
+    // Exercise a single instance in a preview scene, including a real reference restoration.
+    static Receipt Validate(Trial t, Proposal plan, string approved)
+    {
+        var c=t.spec;
+        GameObject variant=Asset(t.Output);
+        var source=Target(t.current,c);
+        var change=Target(t.incoming,c);
+        var test=Target(variant,c);
+        var r=new Receipt {planHash=approved,variant=t.Output,variantHash=Hash(t.Output),
+            variantMetaHash=Hash(t.Output+".meta"),
+            dependencies=AssetDatabase.GetAssetDependencyHash(t.Output).ToString(),
+            modifications=VerifyOverrides(t,variant)};
+        var expected=plan.current.data;
+        if (c.operation=="key")
+        {
+            Check(AssetDatabase.GetAssetPath(test.sharedMesh)==t.NewMesh,"New key did not bind the isolated mesh");
+            r.mesh=t.NewMesh; r.meshHash=Hash(t.NewMesh); r.meshMetaHash=Hash(t.NewMesh+".meta");
+            expected=JsonUtility.FromJson<Geometry>(JsonUtility.ToJson(expected));
+            expected.selected=plan.incoming.data.selected;
+            expected.maxLocalDisplacement=plan.incoming.data.maxLocalDisplacement;
+        }
+        if (c.operation=="mesh")
+        {
+            expected=plan.incoming.data;
+            Check(test.sharedMesh==change.sharedMesh,"Selected donor mesh is not bound");
+        }
+        if (c.operation=="slot")
+        {
+            Check(test.sharedMesh==source.sharedMesh && test.sharedMaterials[c.slot]==change.sharedMaterials[c.slot],
+                  "Wrong material binding");
+        }
+        r.measured=Measure(test,variant.transform,c.operation=="key"?c.key:null);
+        Check(JsonUtility.ToJson(expected)==JsonUtility.ToJson(r.measured),
+              "Unexpected geometry, binding or shape data after saving");
+        CompareAssets(t.current,variant,c,r);
+        Check(r.baseAsset==plan.current.assembly,"The base asset changed");
+        var preview=Preview(variant,c);
+        var scene=EditorSceneManager.NewPreviewScene();
+        try
+        {
+            var obj=(GameObject)PrefabUtility.InstantiatePrefab(t.current,scene);
+            var dest=Target(obj,c);
+            var original=dest.sharedMesh;
+            var mat=c.operation=="slot"?dest.sharedMaterials[c.slot]:null;
+            var before=Observe(obj,"asset",c.watch);
+            r.renderers=before.renderers.Count;
+            r.slots=before.renderers.Sum(x=>x.slots.Count);
+            r.before=TextHash(JsonUtility.ToJson(before,true));
+            r.differentAfterInstantiation=r.before!=r.baseAsset || preview!=r.candidateAsset;
+            Check(original==source.sharedMesh && (c.operation!="slot" || mat==source.sharedMaterials[c.slot]),
+                  "Preview overrides the selected binding. Inspect its editor drivers.");
+            try
+            {
+                Transfer(dest,c,test.sharedMesh,c.operation=="slot"?test.sharedMaterials[c.slot]:null);
+                r.after=TextHash(Capture(obj,"asset",c.watch));
+                Check(r.after!=r.before && r.after==preview,
+                      "Saved variant differs from the one-item swap");
+            }
+            finally
+            {
+                Transfer(dest,c,original,mat);
+                r.restored=TextHash(Capture(obj,"asset",c.watch));
+            }
+            r.returnedToOriginal=r.before==r.restored;
+            Check(r.returnedToOriginal,"Reverting did not restore all sampled slots and weights");
+        }
+        finally {EditorSceneManager.ClosePreviewScene(scene);}
+        r.sourceUnchanged=JsonUtility.ToJson(Build(t))==JsonUtility.ToJson(plan);
+        Check(r.sourceUnchanged,"An input changed while checking this trial");
+        return r;
+    }
+    static string Session => System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks
+                             .ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public static void Try() => TryRequest(Argument("-hoRequest"),Argument("-hoPlan"));
+    public static void TryRequest(string requestFile,string expectedHash)
+    {
+        var t=Open(requestFile);
+        var approved=Authorize(t,expectedHash,out var plan);
+        Check(!File.Exists(t.dir+"/session.txt") && !File.Exists(t.dir+"/candidate.json"),
+              "Do not reuse a trial");
+        Write(t.dir+"/session.txt",Session);
+        CreateVariant(t);
+        var receipt=Validate(t,plan,approved);
+        Write(t.dir+"/candidate.json",JsonUtility.ToJson(receipt,true));
+    }
+    public static void Verify() => VerifyRequest(Argument("-hoRequest"),Argument("-hoPlan"));
+    public static void VerifyRequest(string requestFile,string expectedHash)
+    {
+        var t=Open(requestFile);
+        var approved=Authorize(t,expectedHash,out var plan);
+        Check(File.ReadAllText(t.dir+"/session.txt")!=Session,"Verify in a new editor process");
+        var record=Validate(t,plan,approved);
+        Check(File.ReadAllText(t.dir+"/candidate.json",Encoding.UTF8)==JsonUtility.ToJson(record,true),
+              "Different results after reopening");
+        record.coldReload=true;
+        Write(t.dir+"/verified.json",JsonUtility.ToJson(record,true));
+    }
+}
+#pragma warning restore 0649
+#endif

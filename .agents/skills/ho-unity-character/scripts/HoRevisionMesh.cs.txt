@@ -1,0 +1,221 @@
+// Exact-domain mesh and blend shape checks for an isolated character trial.
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+public static partial class HoRevisionProbe
+{
+    sealed class StreamHash : IDisposable
+    {
+        readonly SHA256 algorithm=SHA256.Create();
+        readonly CryptoStream stream;
+        readonly BinaryWriter w;
+        public StreamHash()
+        {
+            stream=new CryptoStream(Stream.Null,algorithm,CryptoStreamMode.Write);
+            w=new BinaryWriter(new BufferedStream(stream,65536));
+        }
+        public void Add(string a) => w.Write(a);
+        public void Add(int a) => w.Write(a);
+        public void Add(float a)
+        {
+            if (float.IsNaN(a) || float.IsInfinity(a)) throw new InvalidDataException("Non-finite mesh value");
+            w.Write(a==0 ? 0f : a);
+        }
+        public void Add(Vector3 v) { Add(v.x); Add(v.y); Add(v.z); }
+        public void Add(Vector4 v) { Add(v.x); Add(v.y); Add(v.z); Add(v.w); }
+        public void Add(Vector3[] a) { Add(a.Length); foreach(var v in a) Add(v); }
+        public string Finish()
+        {
+            w.Flush();
+            stream.FlushFinalBlock();
+            return Hex(algorithm.Hash);
+        }
+        public void Dispose() { w.Dispose(); algorithm.Dispose(); }
+    }
+
+    static string BonePath(Transform t,Transform root)
+    {
+        if(!t) return "";
+        UniquePath(t,root);
+        return Relative(t,root);
+    }
+
+    // Keep UVs, colors, topology, weights, joint order and the rest binding fixed.
+    static string Domain(SkinnedMeshRenderer skin,Transform root)
+    {
+        var m=skin.sharedMesh;
+        using(var h=new StreamHash())
+        {
+            h.Add(m.vertexCount);
+            h.Add(m.subMeshCount);
+            for(int i=0;i<m.subMeshCount;i++)
+            {
+                h.Add((int)m.GetTopology(i));
+                var ids=m.GetIndices(i);
+                h.Add(ids.Length);
+                foreach(var j in ids) h.Add(j);
+            }
+            var attributes=m.GetVertexAttributes();
+            h.Add(attributes.Length);
+            foreach(var a in attributes)
+            {
+                h.Add((int)a.attribute);
+                h.Add((int)a.format);
+                h.Add(a.dimension);
+            }
+            var uv=new List<Vector4>();
+            for(int i=0;i<8;i++)
+            {
+                uv.Clear();
+                m.GetUVs(i,uv);
+                h.Add(uv.Count);
+                foreach(var v in uv) h.Add(v);
+            }
+            var colors=m.colors;
+            h.Add(colors.Length);
+            foreach(var c in colors) h.Add((Vector4)c);
+            var bind=m.bindposes;
+            h.Add(bind.Length);
+            foreach(var b in bind) for(int i=0;i<16;i++) h.Add(b[i]);
+            var sizes=m.GetBonesPerVertex();
+            h.Add(sizes.Length);
+            foreach(var size in sizes) h.Add((int)size);
+            var weights=m.GetAllBoneWeights();
+            h.Add(weights.Length);
+            foreach(var pair in weights) {h.Add(pair.boneIndex); h.Add(pair.weight);}
+            h.Add(BonePath(skin.rootBone,root));
+            var bones=skin.bones;
+            h.Add(bones.Length);
+            foreach(var b in bones)
+            {
+                Check(b,"Missing bone in selected skin");
+                h.Add(BonePath(b,root));
+            }
+            return h.Finish();
+        }
+    }
+    static string Surface(Mesh m)
+    {
+        using(var h=new StreamHash())
+        {
+            var positions=m.vertices;
+            Check(positions.Length==m.vertexCount && positions.Length>0, "Selected mesh is not readable in this context");
+            h.Add(positions);
+            h.Add(m.normals);
+            var tangents=m.tangents;
+            h.Add(tangents.Length);
+            foreach(var t in tangents) h.Add(t);
+            return h.Finish();
+        }
+    }
+    sealed class Frame
+    {
+        readonly Vector3[] p,n,t;
+        public Frame(int count)
+        {
+            p=new Vector3[count]; n=new Vector3[count]; t=new Vector3[count];
+        }
+        public void Read(Mesh m,int i,int j)
+        {
+            Array.Clear(p,0,p.Length); Array.Clear(n,0,n.Length); Array.Clear(t,0,t.Length);
+            m.GetBlendShapeFrameVertices(i,j,p,n,t);
+        }
+        public void Add(StreamHash h) { h.Add(p); h.Add(n); h.Add(t); }
+        public void Copy(Mesh target,string key,float weight) => target.AddBlendShapeFrame(key,weight,p,n,t);
+        public float Outside(Vector3[] rest, Bounds box)
+        {
+            float worst=0;
+            for(int i=0;i<p.Length;i++) worst=Math.Max(worst,box.SqrDistance(rest[i]+p[i]));
+            return Mathf.Sqrt(worst);
+        }
+        public float Peak()
+        {
+            float largest=0;
+            foreach(var v in p) largest=Math.Max(largest,v.sqrMagnitude);
+            return Mathf.Sqrt(largest);
+        }
+    }
+    [Serializable] class Geometry
+    {
+        public string domain, surface, names, selected, others, bounds;
+        public int vertices, shapes;
+        public float maxLocalDisplacement;
+    }
+    static Geometry Measure(SkinnedMeshRenderer skin,Transform root,string key)
+    {
+        var m=skin.sharedMesh;
+        var names=Enumerable.Range(0,m.blendShapeCount).Select(m.GetBlendShapeName).ToArray();
+        Check(names.All(n=>!string.IsNullOrEmpty(n)) && names.Distinct().Count()==names.Length,
+              "Empty or duplicate shape names");
+        if (key!=null) Check(names.Contains(key),"Unknown shape: "+key);
+        var r=new Geometry {domain=Domain(skin,root),surface=Surface(m),vertices=m.vertexCount,shapes=names.Length,
+            bounds=Vector((Vector4)m.bounds.center)+"/"+Vector((Vector4)m.bounds.size)};
+        var frame=new Frame(m.vertexCount);
+        using(var shape=new StreamHash())
+        using(var rest=new StreamHash())
+        using(var namesHash=new StreamHash())
+        {
+            for (int i=0;i<names.Length;i++)
+            {
+                bool chosen=names[i]==key;
+                var h=chosen ? shape : rest;
+                namesHash.Add(names[i]);
+                h.Add(names[i]);
+                int count=m.GetBlendShapeFrameCount(i);
+                Check(count>0,"No frames for "+names[i]);
+                h.Add(count);
+                for (int j=0;j<count;j++)
+                {
+                    h.Add(m.GetBlendShapeFrameWeight(i,j));
+                    frame.Read(m,i,j); frame.Add(h);
+                    if(chosen) r.maxLocalDisplacement=Math.Max(r.maxLocalDisplacement,frame.Peak());
+                }
+            }
+            r.names=namesHash.Finish();
+            r.selected=shape.Finish();
+            r.others=rest.Finish();
+        }
+        return r;
+    }
+    static float KeyExcess(Mesh current,Mesh incoming,string key)
+    {
+        var rest=current.vertices;
+        var frame=new Frame(current.vertexCount);
+        int id=incoming.GetBlendShapeIndex(key);
+        float max=0;
+        for(int i=0;i<incoming.GetBlendShapeFrameCount(id);i++)
+        {
+            frame.Read(incoming,id,i);
+            max=Math.Max(max,frame.Outside(rest,current.bounds));
+        }
+        return max;
+    }
+    static Mesh CopyOne(Mesh current, Mesh incoming, string key)
+    {
+        var replacement=Object.Instantiate(current);
+        replacement.name=current.name;
+        replacement.ClearBlendShapes();
+        var frame=new Frame(current.vertexCount);
+        for(int i=0;i<current.blendShapeCount;i++)
+        {
+            string name=current.GetBlendShapeName(i);
+            Mesh source=name==key ? incoming : current;
+            int index=source.GetBlendShapeIndex(name);
+            Check(index>=0 && source.GetBlendShapeName(index)==name, "Ambiguous shape lookup "+name);
+            for(int j=0;j<source.GetBlendShapeFrameCount(index);j++)
+            {
+                frame.Read(source,index,j);
+                frame.Copy(replacement,name,source.GetBlendShapeFrameWeight(index,j));
+            }
+        }
+        replacement.bounds=current.bounds;
+        return replacement;
+    }
+}
+#endif

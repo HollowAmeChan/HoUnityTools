@@ -1,0 +1,278 @@
+// Copy to an Editor folder in a disposable project. Never writes to an existing asset.
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+#pragma warning disable 0649
+public static partial class HoRevisionProbe
+{
+    [Serializable] class Request
+    {
+        public int version, slot;
+        public string project, id, basis, incoming, current, renderer, operation, key;
+        public string[] watch;
+    }
+    [Serializable] class Setting
+    {
+        public string property, material, perRenderer, perSlot;
+    }
+    [Serializable] class Slot
+    {
+        public string asset, name, shader, keywords;
+        public int queue;
+        public bool block;
+        public List<Setting> values = new List<Setting>();
+    }
+    [Serializable] class View
+    {
+        public string path, type, mesh;
+        public bool active, enabled, block;
+        public uint layer;
+        public int vertices, unityLayer;
+        public List<Slot> slots = new List<Slot>();
+        public string[] keys;
+        public float[] weights;
+    }
+    [Serializable] class Shot
+    {
+        public string phase;
+        public string[] watch;
+        public List<View> renderers = new List<View>();
+    }
+    static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidDataException(message);
+    }
+    static string Argument(string name)
+    {
+        var args = Environment.GetCommandLineArgs();
+        int i = Array.IndexOf(args, name);
+        Check(i > 0 && i == Array.LastIndexOf(args, name) && i+1 < args.Length,
+              "Specify "+name+" exactly once");
+        return args[i+1];
+    }
+    static string Hex(byte[] bytes) => BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant();
+    static string Hash(string path)
+    {
+        using (var f=File.OpenRead(path))
+        using (var h=SHA256.Create()) return Hex(h.ComputeHash(f));
+    }
+    static string TextHash(string value)
+    {
+        using (var h=SHA256.Create()) return Hex(h.ComputeHash(Encoding.UTF8.GetBytes(value)));
+    }
+    static string Id(Object obj)
+    {
+        if (!obj) return "null";
+        if (EditorUtility.IsPersistent(obj) &&
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(obj,out string guid,out long file))
+            return guid+"/"+file.ToString(CultureInfo.InvariantCulture);
+        return "instance/"+obj.name;
+    }
+    static string Number(float x)
+    {
+        Check(!float.IsNaN(x) && !float.IsInfinity(x),"Non-finite input");
+        return x.ToString("R",CultureInfo.InvariantCulture);
+    }
+    static string Vector(Vector4 v) => string.Join(",", Number(v.x),Number(v.y),Number(v.z),Number(v.w));
+    static string Property(Material mat, MaterialPropertyBlock block, int index, string key)
+    {
+        if (block!=null && !block.HasProperty(key)) return null;
+        switch (mat.shader.GetPropertyType(index))
+        {
+            case ShaderPropertyType.Texture:
+                return Id(block==null ? mat.GetTexture(key) : block.GetTexture(key));
+            case ShaderPropertyType.Int:
+                return (block==null ? mat.GetInteger(key) : block.GetInteger(key)).ToString(CultureInfo.InvariantCulture);
+            case ShaderPropertyType.Color:
+            case ShaderPropertyType.Vector:
+                return Vector(block==null ? mat.GetVector(key) : block.GetVector(key));
+            default:
+                return Number(block==null ? mat.GetFloat(key) : block.GetFloat(key));
+        }
+    }
+    static Slot Describe(Material mat, MaterialPropertyBlock broad, MaterialPropertyBlock local, string[] watch)
+    {
+        var slot = new Slot {asset=Id(mat),block=!local.isEmpty};
+        if (!mat || !mat.shader) return slot;
+        slot.name=mat.name;
+        slot.shader=mat.shader.name;
+        slot.queue=mat.renderQueue;
+        slot.keywords=string.Join(" ",mat.shaderKeywords.OrderBy(x=>x,StringComparer.Ordinal));
+        foreach (string key in watch)
+        {
+            int index=mat.shader.FindPropertyIndex(key);
+            if (index<0) continue;
+            slot.values.Add(new Setting {property=key, material=Property(mat,null,index,key),
+                perRenderer=Property(mat,broad,index,key),perSlot=Property(mat,local,index,key)});
+        }
+        return slot;
+    }
+    static string Relative(Transform t,Transform root) =>
+        !t ? "" : (t==root ? "." : AnimationUtility.CalculateTransformPath(t,root));
+
+    static Shot Observe(GameObject root, string phase, string[] watch)
+    {
+        Check(root && !string.IsNullOrWhiteSpace(phase),"Missing actor or phase");
+        Check(watch!=null && watch.Length<=64 && watch.All(x=>!string.IsNullOrWhiteSpace(x)) &&
+              watch.Distinct().Count()==watch.Length,"Choose up to 64 unique property names");
+        var result=new Shot {phase=phase,watch=watch.OrderBy(x=>x,StringComparer.Ordinal).ToArray()};
+        var broad=new MaterialPropertyBlock();
+        var local=new MaterialPropertyBlock();
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!(r is SkinnedMeshRenderer) && !(r is MeshRenderer)) continue;
+            var skin=r as SkinnedMeshRenderer;
+            var m=skin ? skin.sharedMesh : r.GetComponent<MeshFilter>()?.sharedMesh;
+            var row=new View {path=Relative(r.transform,root.transform), type=r.GetType().Name,
+                mesh=Id(m),vertices=m?m.vertexCount:0,enabled=r.enabled,layer=r.renderingLayerMask,
+                active=r.gameObject.activeSelf,unityLayer=r.gameObject.layer};
+            if (skin && m)
+            {
+                row.keys=Enumerable.Range(0,m.blendShapeCount).Select(m.GetBlendShapeName).ToArray();
+                row.weights=Enumerable.Range(0,m.blendShapeCount).Select(skin.GetBlendShapeWeight).ToArray();
+                foreach (var w in row.weights) Number(w);
+            }
+            broad.Clear();
+            r.GetPropertyBlock(broad);
+            row.block=!broad.isEmpty;
+            var materials=r.sharedMaterials;
+            for(int i=0;i<materials.Length;i++)
+            {
+                local.Clear();
+                r.GetPropertyBlock(local,i);
+                row.slots.Add(Describe(materials[i],broad,local,watch));
+            }
+            result.renderers.Add(row);
+        }
+        return result;
+    }
+
+    // Project-side callers choose the actor instance, clock and sample point. No materials are instantiated here.
+    public static string Capture(GameObject actor, string phase, params string[] watch) =>
+        JsonUtility.ToJson(Observe(actor,phase,watch),true);
+
+    static void UniquePath(Transform t,Transform root)
+    {
+        Check(t && (t==root || t.IsChildOf(root)), "Transform outside actor");
+        for(;t!=root;t=t.parent)
+            Check(!string.IsNullOrEmpty(t.name) && t.name!="." && t.name!=".." && !t.name.Contains("/") &&
+                  t.parent.Cast<Transform>().Count(x=>x.name==t.name)==1, "Ambiguous path through "+t.name);
+    }
+
+    static string DirectoryName(string id)
+    {
+        Check(Regex.IsMatch(id??"", @"\A[A-Za-z][A-Za-z0-9_-]{0,39}\z") &&
+              !Regex.IsMatch(id,@"\A(CON|AUX|PRN|NUL|LPT\d|COM\d)\z",RegexOptions.IgnoreCase),"Bad test ID");
+        return "Library/HoRevisions/"+id;
+    }
+    static void Safe(string path)
+    {
+        Check(!Path.IsPathRooted(path) && !path.Contains("\\") && !path.Contains(":")
+              && path.Split('/').All(c=>c.Length>0 && c!="." && c!=".." && !c.EndsWith(".")
+                  && !c.EndsWith(" ")), "Use project-relative paths");
+        string dir="";
+        foreach(var part in path.Split('/'))
+        {
+            dir=dir.Length==0 ? part : dir+"/"+part;
+            if (File.Exists(dir) || Directory.Exists(dir))
+                Check((File.GetAttributes(dir)&FileAttributes.ReparsePoint)==0,"Linked file or directory "+dir);
+        }
+    }
+    static void Fresh(string path)
+    {
+        Safe(path);
+        Check(!Directory.Exists(path) && !File.Exists(path) && !File.Exists(path+".meta"),
+              "Choose a fresh ID: "+path);
+        Directory.CreateDirectory(path);
+    }
+    static void Write(string path, string json)
+    {
+        Safe(path);
+        using(var f=new FileStream(path,FileMode.CreateNew,FileAccess.Write))
+        using(var w=new StreamWriter(f,new UTF8Encoding(false))) w.Write(json);
+        Debug.Log("Revision: "+path+" "+Hash(path));
+    }
+    static GameObject Asset(string path, bool allowModel=false)
+    {
+        Check(!string.IsNullOrEmpty(path) && path.StartsWith("Assets/",StringComparison.Ordinal) &&
+              (path.EndsWith(".prefab",StringComparison.OrdinalIgnoreCase) ||
+               (allowModel && path.EndsWith(".fbx",StringComparison.OrdinalIgnoreCase))),"Expected actor asset");
+        Safe(path);
+        Safe(path+".meta");
+        var obj=AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        Check(obj && AssetDatabase.GetAssetPath(obj)==path && File.Exists(path+".meta"),"Missing or mis-cased asset "+path);
+        return obj;
+    }
+    static void Batch() => Check(Application.isBatchMode && !Application.isPlaying && !EditorApplication.isCompiling,
+                                 "Use a disposable, compiled project in batch edit mode");
+    [Serializable] class Identity
+    {
+        public string guid, fileHash, metaHash;
+    }
+    [Serializable] class Origin
+    {
+        public string path, type;
+        public string[] chain;
+    }
+    [Serializable] class Inventory
+    {
+        public string phase, actor;
+        public string[] watch;
+        public List<View> renderers;
+        public List<Origin> origins=new List<Origin>();
+        public List<Identity> sources=new List<Identity>();
+    }
+    // Resolve serialized file IDs without guessing from material names or hierarchy order.
+    static string InventoryJson(GameObject actor)
+    {
+        var snapshot=Observe(actor,"asset",new[]{"_BaseColor","_EnvironmentDiffuse","_MainLightStrength"});
+        var report=new Inventory {phase=snapshot.phase,actor=Id(actor),watch=snapshot.watch,renderers=snapshot.renderers};
+        var visited=new HashSet<string>();
+        void Remember(Object obj)
+        {
+            var path=AssetDatabase.GetAssetPath(obj);
+            if(!path.StartsWith("Assets/",StringComparison.Ordinal) || !visited.Add(path)) return;
+            Safe(path); Safe(path+".meta");
+            report.sources.Add(new Identity {guid=AssetDatabase.AssetPathToGUID(path),
+                fileHash=Hash(path),metaHash=Hash(path+".meta")});
+        }
+        Remember(actor);
+        foreach(var r in actor.GetComponentsInChildren<Renderer>(true))
+        {
+            if(!(r is SkinnedMeshRenderer) && !(r is MeshRenderer)) continue;
+            var ids=new List<string>();
+            for(var current=r;current;current=PrefabUtility.GetCorrespondingObjectFromSource(current))
+            {
+                var id=Id(current);
+                if(ids.Contains(id)) break;
+                Remember(current);
+                ids.Add(id);
+            }
+            report.origins.Add(new Origin {path=Relative(r.transform,actor.transform),
+                type=r.GetType().Name,chain=ids.ToArray()});
+        }
+        return JsonUtility.ToJson(report,true);
+    }
+    public static void Inspect()
+    {
+        Batch();
+        var dir=DirectoryName(Argument("-hoId"));
+        var prefab=Asset(Argument("-hoActor"),true);
+        string json=InventoryJson(prefab);
+        Fresh(dir);
+        Write(dir+"/inventory.json",json);
+    }
+}
+#pragma warning restore 0649
+#endif

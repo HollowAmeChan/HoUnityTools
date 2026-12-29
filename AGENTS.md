@@ -8,7 +8,7 @@
 
 | 技能 | 适用范围 |
 | --- | --- |
-| [角色装配与演出](.agents/skills/ho-unity-character/SKILL.md) | 核对 HoFBX、Humanoid 与辅助骨，实测 HoFace 形态键、眨眼遮挡与衣服修型，比较单项改动。也处理 PMX 材质、混合编舞、动作剪辑、局部覆盖、换人与走位。 |
+| [角色装配与演出](.agents/skills/ho-unity-character/SKILL.md) | 核对 HoFBX、Humanoid 与辅助骨，实测 HoFace 形态键、眨眼遮挡与衣服修型。角色换版时比较源版与演出手调，隔离试换单项并验证回退。也处理 PMX 材质、混合编舞、动作剪辑、局部覆盖、换人与走位。 |
 | [HoFaceStudio 联调](.agents/skills/hoface-studio/SKILL.md) | 用本机命令接口核对 Value 与 IR、录样回放、表情输出和预览状态。 |
 | [录制与 Warudo 构建](.agents/skills/ho-unity-delivery/SKILL.md) | 核对相机与录制设置，检查 Warudo 构建依赖和交付产物中的组件。 |
 
