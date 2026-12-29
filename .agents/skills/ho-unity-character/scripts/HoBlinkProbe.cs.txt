@@ -1,0 +1,231 @@
+// Run on a completed HoCharacterProbe output in a disposable batch project.
+// Orthographic object-ID masks measure geometry only. They ignore material alpha and render order.
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using UnityEditor;
+using UnityEngine;
+using Hollow.HoUnityTools.FaceTracking;
+using Obj = UnityEngine.Object;
+
+#pragma warning disable 0649
+public static class HoBlinkProbe
+{
+    const int Width = 768, Height = 288;
+    [Serializable] class Config
+    {
+        public string[] runs, skin, lashes, iris;
+        public string leftRaw, rightRaw;
+    }
+    [Serializable] class Receipt
+    {
+        public string prefab, handoffSha256;
+        public bool completed, reloaded, weightsRestored;
+    }
+    [Serializable] class Shot
+    {
+        public string file;
+        public float left, right;
+        public int visibleLeft, visibleRight;
+    }
+    [Serializable] class RunResult
+    {
+        public string run, handoffSha256, prefabSha256;
+        public float eyeDistanceMm;
+        public List<Shot> shots = new List<Shot>();
+        public bool restored, noReopening;
+        public float leftVisibleFractionAtFull, rightVisibleFractionAtFull;
+        public int oppositeEyeMaxPixelChange;
+    }
+    [Serializable] class Report
+    {
+        public Config config;
+        public List<RunResult> results = new List<RunResult>();
+    }
+    static void Check(bool ok, string message)
+    {
+        if (!ok) throw new InvalidDataException(message);
+    }
+    static string Arg(string name)
+    {
+        var a=Environment.GetCommandLineArgs();
+        int i=Array.IndexOf(a,name);
+        Check(i>0 && i==Array.LastIndexOf(a,name) && i+1<a.Length, "Expected one "+name);
+        return a[i+1];
+    }
+    static string Hash(string p)
+    {
+        using (var file=File.OpenRead(p))
+        using (var h=SHA256.Create()) return BitConverter.ToString(h.ComputeHash(file)).Replace("-","").ToLowerInvariant();
+    }
+    public static void Run()
+    {
+        Check(Application.isBatchMode && !Application.isPlaying, "Batch run only");
+        Config c=JsonUtility.FromJson<Config>(File.ReadAllText(Arg("-hoBlink")));
+        Check(c!=null && c.runs!=null && c.skin!=null && c.lashes!=null && c.iris!=null,
+              "Specify runs, skin, lashes and iris arrays");
+        Check(c.runs.Length>0 && c.runs.Length<=8 && c.runs.Distinct(StringComparer.OrdinalIgnoreCase).Count()==c.runs.Length,
+              "Use distinct probe runs");
+        Check(c.skin.Length>0 && c.iris.Length>0 && !string.IsNullOrEmpty(c.leftRaw)
+              && !string.IsNullOrEmpty(c.rightRaw) && c.leftRaw!=c.rightRaw, "Choose meshes and raw blink inputs");
+        var names=c.skin.Concat(c.lashes).Concat(c.iris).ToArray();
+        Check(names.Length==names.Distinct().Count(),"Mesh roles must be unique");
+        string id=Arg("-hoBlinkId");
+        foreach(var s in c.runs.Append(id))
+            Check(Regex.IsMatch(s,@"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,48}\z"), "Bad run name");
+        string dest="Library/HoBlink-"+id;
+        Check(!Directory.Exists(dest), "Use a fresh ID");
+        Directory.CreateDirectory(dest);
+        var report=new Report {config=c};
+        foreach (string run in c.runs)
+        {
+            var source=JsonUtility.FromJson<Receipt>(File.ReadAllText("Library/HoCharacter-"+run+".json"));
+            Check(source.completed && source.reloaded && source.weightsRestored &&
+                  source.prefab=="Assets/HoCharacterChecks/"+run+"/CharacterCheck.prefab",
+                  "Need a completed probe with face binding");
+            var item=new RunResult {run=run,handoffSha256=source.handoffSha256,prefabSha256=Hash(source.prefab)};
+            var obj=PrefabUtility.LoadPrefabContents(source.prefab);
+            try { Sample(c, obj, item, dest); }
+            finally { PrefabUtility.UnloadPrefabContents(obj); }
+            Check(Hash(source.prefab)==item.prefabSha256,"Prefab changed");
+            report.results.Add(item);
+        }
+        File.WriteAllText(dest+"/report.json",JsonUtility.ToJson(report,true));
+        Debug.Log("HoBridge: "+dest+"/report.json");
+    }
+
+    static void Sample(Config config,GameObject obj,RunResult item,string dest)
+    {
+        Animator animator=obj.GetComponent<Animator>();
+        var rx=obj.GetComponent<HoVtsParameterReceiver>();
+        var ir=obj.GetComponent<HoVtsIrController>();
+        Check(animator && rx && ir && ir.ParameterReceiver==rx && !ir.AutoRun,"Use the probe receiver");
+        Vector3 Joint(HumanBodyBones b)
+        {
+            var t=animator.GetBoneTransform(b);
+            Check(t!=null,"Missing avatar role: "+b);
+            return t.position;
+        }
+        Vector3 l=Joint(HumanBodyBones.LeftEye), r=Joint(HumanBodyBones.RightEye);
+        Vector3 center=(l+r)*.5f, right=(l-r).normalized;
+        Vector3 up=Vector3.ProjectOnPlane(Vector3.up,right).normalized;
+        Vector3 front=Vector3.Cross(right,up);
+        if(Vector3.Dot(front,center-Joint(HumanBodyBones.Head))<0) front=-front;
+        Check(Mathf.Abs(Vector3.Dot(front,center-Joint(HumanBodyBones.Head)))>.001f && (l-r).magnitude>.005f,
+              "Ambiguous eye plane. Check rest pose and units");
+        float scale=Width/(2.9f*(l-r).magnitude);
+        item.eyeDistanceMm=(l-r).magnitude*1000;
+        var renderers=obj.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        var groups=new[]{config.skin,config.lashes,config.iris};
+        var targets=groups.SelectMany((g,i)=>g.Select(name=>
+            (s:renderers.Single(s=>s.name==name),color:(byte)(i+1)))).ToArray();
+        var controls=ir.TargetMeshes.SelectMany(s=>Enumerable.Range(0,s.sharedMesh.blendShapeCount)
+                      .Select(j=>(s,j,weight:s.GetBlendShapeWeight(j)))).ToArray();
+        var mesh=new Mesh();
+        byte[] initial=null;
+        int frame=0;
+        void Capture(float a,float b)
+        {
+            var raw=new Dictionary<string,float>{{config.leftRaw,a},{config.rightRaw,b}};
+            rx.ApplyRawFrame(raw,true,frame+1,"blink-audit");
+            Check(ir.EvaluateNow(),ir.Status);
+            foreach (var s in ir.TargetMeshes)
+            {
+                foreach (string key in new[]{"eyeBlinkLeft","eyeBlinkRight"})
+                {
+                    int index=s.sharedMesh.GetBlendShapeIndex(key);
+                    Check(index>=0 && Mathf.Abs(s.GetBlendShapeWeight(index)-(key=="eyeBlinkLeft"?a:b)*100)<.005f,
+                          "Check raw mapping on "+s.name+" "+key);
+                }
+            }
+            var z=Enumerable.Repeat(float.NegativeInfinity,Width*Height).ToArray();
+            var mask=new byte[z.Length];
+            foreach (var t in targets)
+            {
+                t.s.BakeMesh(mesh);
+                Vector3[] v=mesh.vertices;
+                for(int i=0;i<v.Length;i++)
+                {
+                    Vector3 p=t.s.transform.TransformPoint(v[i])-center;
+                    v[i]=new Vector3(Width*.5f+scale*Vector3.Dot(p,right),Height*.5f+scale*Vector3.Dot(p,up),
+                                     Vector3.Dot(p,front));
+                }
+                int[] tri=mesh.triangles;
+                Check(tri.Length>0,"No face triangles: "+t.s.name);
+                for(int i=0;i<tri.Length;i+=3)
+                    Triangle(v[tri[i]],v[tri[i+1]],v[tri[i+2]],t.color,mask,z);
+            }
+            if(frame==0) initial=mask;
+            if(frame>0 && a==0 && b==0) Check(mask.SequenceEqual(initial),"Did not return to neutral");
+            var shot=new Shot{file=item.run+"-"+frame+".png",left=a,right=b};
+            for(int i=0;i<mask.Length;i++) if(mask[i]==3)
+            {
+                if(i%Width>=Width/2) shot.visibleLeft++; else shot.visibleRight++;
+            }
+            if(frame==0) Check(shot.visibleLeft>0 && shot.visibleRight>0, "Both irises must be visible at rest");
+            Save(dest+"/"+shot.file,mask);
+            item.shots.Add(shot);
+            frame++;
+        }
+        try
+        {
+            Capture(0,0); Capture(.5f,0); Capture(1,0);
+            Capture(0,.5f); Capture(0,1); Capture(1,1); Capture(0,0);
+        }
+        finally
+        {
+            ir.Stop();
+            Obj.DestroyImmediate(mesh);
+        }
+        item.restored=controls.All(c=>Mathf.Abs(c.s.GetBlendShapeWeight(c.j)-c.weight)<.005f);
+        Check(item.restored,"Release failed to restore initial face weights");
+        var p=item.shots;
+        item.noReopening=p[0].visibleLeft>=p[1].visibleLeft && p[1].visibleLeft>=p[2].visibleLeft &&
+                         p[0].visibleRight>=p[3].visibleRight && p[3].visibleRight>=p[4].visibleRight;
+        item.leftVisibleFractionAtFull=(float)p[2].visibleLeft/p[0].visibleLeft;
+        item.rightVisibleFractionAtFull=(float)p[4].visibleRight/p[0].visibleRight;
+        item.oppositeEyeMaxPixelChange=new[]{p[1].visibleRight-p[0].visibleRight,p[2].visibleRight-p[0].visibleRight,
+            p[3].visibleLeft-p[0].visibleLeft,p[4].visibleLeft-p[0].visibleLeft}.Max(x=>Math.Abs(x));
+    }
+
+    static void Triangle(Vector3 a,Vector3 b,Vector3 c,byte color,byte[] mask,float[] depth)
+    {
+        int x0=Math.Max(0,Mathf.FloorToInt(Mathf.Min(a.x,Mathf.Min(b.x,c.x))));
+        int x1=Math.Min(Width-1,Mathf.CeilToInt(Mathf.Max(a.x,Mathf.Max(b.x,c.x))));
+        int y0=Math.Max(0,Mathf.FloorToInt(Mathf.Min(a.y,Mathf.Min(b.y,c.y))));
+        int y1=Math.Min(Height-1,Mathf.CeilToInt(Mathf.Max(a.y,Mathf.Max(b.y,c.y))));
+        Vector3 u=b-a,v=c-a;
+        double den=u.x*v.y-u.y*v.x;
+        if(Math.Abs(den)<1e-6) return;
+        for(int y=y0;y<=y1;y++)
+        for(int x=x0;x<=x1;x++)
+        {
+            double dx=x+.5-a.x,dy=y+.5-a.y;
+            double s=(dx*v.y-dy*v.x)/den,t=(u.x*dy-u.y*dx)/den;
+            if(s<0 || t<0 || s+t>1) continue;
+            int i=x+y*Width;
+            float z=(float)(a.z+s*u.z+t*v.z);
+            if(z<=depth[i]) continue;
+            depth[i]=z;
+            mask[i]=color;
+        }
+    }
+    static void Save(string path,byte[] data)
+    {
+        var palette=new[]{new Color32(237,243,248,255),new Color32(236,207,193,255),
+                          new Color32(45,35,48,255),new Color32(28,120,151,255)};
+        var image=new Texture2D(Width,Height,TextureFormat.RGBA32,false);
+        try
+        {
+            image.SetPixels32(data.Select(b=>palette[b]).ToArray());
+            File.WriteAllBytes(path,image.EncodeToPNG());
+        }
+        finally { Obj.DestroyImmediate(image); }
+    }
+}
+#pragma warning restore 0649
+#endif

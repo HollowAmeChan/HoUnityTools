@@ -1,0 +1,411 @@
+// Copy as Assets/Editor/HoCharacterProbe.cs in a disposable Unity 6 project.
+// Only files sealed by the Blender handoff are staged. No user prefab or .meta is accepted.
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using UnityEditor;
+using UnityEngine;
+using Hollow.HoUnityTools.Editor.RigConstraints;
+using Hollow.HoUnityTools.BoneRendering;
+using Hollow.HoUnityTools.FaceTracking;
+using Hollow.HoUnityTools.Constraints;
+using Obj = UnityEngine.Object;
+
+#pragma warning disable 0649
+public static class HoCharacterProbe
+{
+    [Serializable] class Entry { public string file, sha256; }
+    [Serializable] class Face { public string[] meshes, keys; }
+    [Serializable] class Handoff
+    {
+        public string format, fbx, humanoid, collections, constraints, corrective;
+        public int version, mappings, collectionCount, referenceBones, sources;
+        public string[] meshes;
+        public Entry[] files;
+        public bool requiresReview, constraintReview;
+        public Binding[] unlistedCorrectives;
+        public Face face;
+    }
+    [Serializable] class Route { public string raw, key; }
+    [Serializable] class Sample { public int frame; public double seconds; public string state; public float[] values; }
+    [Serializable] class Review { public string reviewSha256; public int direct, held, missing; public bool heldUsed; public Sample[] samples; }
+    [Serializable] class Profile { public string handoffSha256, valueSha256, irSha256; public Route[] routes; public Review review; }
+    [Serializable] class Channel
+    {
+        public string key;
+        public float maxHalfMm, maxFullMm;
+        public int changedMeshes;
+    }
+    [Serializable] class Binding { public string mesh, key; }
+    [Serializable] class PoseCheck
+    {
+        public string mesh, key, bone;
+        public float weight, maxDeltaMm;
+    }
+    [Serializable] class Report
+    {
+        public string handoffSha256, unity, prefab, error, reviewSha256;
+        public int reviewTracked, reviewHeld, reviewMissing, reviewReplayed;
+        public int unlistedDrivers, unlistedAnimated;
+        public List<PoseCheck> controls = new List<PoseCheck>();
+        public bool completed, avatar, auxSkipped, sourceDiagnostics, reloaded, weightsRestored;
+        public int mappings, tPoseBones, collections, collectionMembers, auxApplied, correctiveTargets,
+                   mappedMeshes, faceBindings, numericChecks;
+        public List<Channel> channels = new List<Channel>();
+        public List<string> noMotion = new List<string>();
+        public string[] components;
+    }
+
+    static void Check(bool ok, string reason)
+    {
+        if (!ok) throw new InvalidDataException(reason);
+    }
+    static string Hash(string p)
+    {
+        using (var s = File.OpenRead(p))
+        using (var h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(s)).Replace("-", "").ToLowerInvariant();
+    }
+    static string Arg(string key, bool optional = false)
+    {
+        string[] args = Environment.GetCommandLineArgs();
+        int i = Array.IndexOf(args,key);
+        if (i < 0 && optional) return null;
+        Check(i > 0 && i+1 < args.Length && !args[i+1].StartsWith("-") &&
+              i==Array.LastIndexOf(args,key), "Expected one " + key + " value");
+        return args[i+1];
+    }
+    static void Stage(string source, string root, string file, string hash)
+    {
+        Check(file == "Character.fbx" || Regex.IsMatch(file, @"^HoFBX/Character_[^/\\:*?""<>|\x00-\x1f]+\.json\z") ||
+              file == "Check.hoface.value.json" || file == "Check.hoface.ir.json", "Unexpected file: " + file);
+        string src = Path.Combine(source, file), dst = root+"/"+file;
+        Check(!File.Exists(dst) && !File.Exists(dst+".meta") && Hash(src)==hash, "Hash mismatch or occupied: " + file);
+        File.Copy(src, dst, false);
+        Check(Hash(dst)==hash, "Staged file changed: " + file);
+    }
+
+    public static void Run()
+    {
+        Check(Application.isBatchMode && !Application.isPlaying, "Run from a fresh disposable batch project");
+        string id = Arg("-hoRun");
+        Check(Regex.IsMatch(id, @"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,48}\z"), "Choose a simple run ID");
+        string source = Path.GetFullPath(Arg("-hoModel"));
+        string root = "Assets/HoCharacterChecks/"+id;
+        string report = "Library/HoCharacter-"+id+".json";
+        Check(!Directory.Exists(root) && !File.Exists(root+".meta") && !File.Exists(report), "Choose a fresh run");
+        var r = new Report {unity = Application.unityVersion};
+        try
+        {
+            string receipt = Path.Combine(source, "handoff.json");
+            r.handoffSha256 = Hash(receipt);
+            var h = JsonUtility.FromJson<Handoff>(File.ReadAllText(receipt));
+            Check(h.format=="ho-character-handoff" && h.version==1 && h.fbx=="Character.fbx", "Expected v1 handoff");
+            r.unlistedDrivers = h.unlistedCorrectives?.Length ?? 0;
+            r.sourceDiagnostics = h.requiresReview;
+            r.auxSkipped = Environment.GetCommandLineArgs().Contains("-hoSkipAux");
+            Check(!(h.constraintReview || (h.requiresReview && r.unlistedDrivers==0)) || r.auxSkipped,
+                  "Review IR diagnostics. Use -hoSkipAux only for a partial probe");
+            if (r.unlistedDrivers>0)
+                Debug.LogWarning("HoBridge: unlisted Blender corrective drivers: "+r.unlistedDrivers);
+            string profileDir = Arg("-hoFace", true);
+            Check((h.face.keys.Length>0)==(profileDir!=null), "Supply a matching pair exactly for a face test");
+            Directory.CreateDirectory(root+"/HoFBX");
+            foreach (var f in h.files) Stage(source,root,f.file,f.sha256);
+            Profile p = null;
+            if (profileDir!=null)
+            {
+                p = JsonUtility.FromJson<Profile>(File.ReadAllText(Path.Combine(profileDir,"routes.json")));
+                Check(p.handoffSha256==r.handoffSha256 && p.routes.Select(x=>x.key).SequenceEqual(h.face.keys)
+                    && p.routes.Select(x=>x.raw).Distinct().Count()==p.routes.Length, "Routes do not match handoff");
+                Stage(profileDir,root,"Check.hoface.value.json",p.valueSha256);
+                Stage(profileDir,root,"Check.hoface.ir.json",p.irSha256);
+            }
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            string model = root+"/"+h.fbx;
+            var importer = (ModelImporter)AssetImporter.GetAtPath(model);
+            importer.optimizeGameObjects = false;
+            importer.importBlendShapes = true;
+            importer.materialImportMode = ModelImporterMaterialImportMode.None;
+            importer.SaveAndReimport();
+            TextAsset Meta(string path)
+            {
+                Check(h.files.Any(x=>x.file==path), "Missing sealed sidecar " + path);
+                return AssetDatabase.LoadAssetAtPath<TextAsset>(root+"/"+path) ?? throw new InvalidDataException(path);
+            }
+            var human = Meta(h.humanoid);
+            Check(HoFbxHumanoidImportUtility.TryBuildHumanBones(human,out var bones,out int count,out string err),err);
+            r.tPoseBones = HoFbxHumanoidImportUtility.ReferenceBoneCount(human);
+            r.mappings = HoFbxHumanoidImportUtility.Apply(human,model);
+            Check(count==h.mappings && r.mappings==count && r.tPoseBones==h.referenceBones,"Humanoid count mismatch");
+            var obj = Obj.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+            obj.name = "CharacterCheck";
+            try
+            {
+                CheckRig(obj,bones,h,r);
+                HoBoneRenderer view = obj.GetComponent<HoBoneRenderer>() ?? obj.AddComponent<HoBoneRenderer>();
+                view.SkeletonRoot = obj.transform;
+                view.GroupJson = Meta(h.collections);
+                view.RefreshGroupJson();
+                CheckGroups(obj,h,r);
+                if (!r.auxSkipped && h.sources>0)
+                {
+                    // This importer has no public automation entry in this package revision.
+                    var window = typeof(HoFbxHumanoidImportUtility).Assembly.GetType(
+                        "Hollow.HoUnityTools.Editor.RigConstraints.HoFbxImportProcessingWindow",true);
+                    var apply = window.GetMethod("ApplyHoAuxFromAutomation",BindingFlags.Static|BindingFlags.NonPublic|
+                        BindingFlags.Public,null,new[]{typeof(TextAsset),typeof(GameObject),typeof(Transform)},null);
+                    Check(apply!=null,"Check importer version. No automation entry");
+                    r.auxApplied = (int)apply.Invoke(null,new object[]{Meta(h.constraints),obj,obj.transform});
+                    Check(r.auxApplied>0,"No auxiliary operations applied");
+                }
+                if (!string.IsNullOrEmpty(h.corrective))
+                {
+                    TextAsset bs = Meta(h.corrective);
+                    Check(HoFbxBsCorrectiveImportUtility.TryPreview(bs,obj,out int expected,out string message),message);
+                    r.correctiveTargets=HoFbxBsCorrectiveImportUtility.Apply(bs,obj,obj.transform);
+                    Check(r.correctiveTargets==expected,"Corrective target count mismatch");
+                }
+                if (p!=null)
+                {
+                    var rx = obj.AddComponent<HoVtsParameterReceiver>();
+                    rx.SetProfile(AssetDatabase.LoadAssetAtPath<TextAsset>(root+"/Check.hoface.value.json"));
+                    var ir = obj.AddComponent<HoVtsIrController>();
+                    ir.ParameterReceiver = rx;
+                    ir.IrAsset = AssetDatabase.LoadAssetAtPath<TextAsset>(root+"/Check.hoface.ir.json");
+                    ir.AutoRun = false;
+                    ir.WeightScale = 100;
+                    foreach (string n in h.face.meshes) ir.TargetMeshes.Add(Find(obj,n));
+                }
+                r.prefab=root+"/CharacterCheck.prefab";
+                Check(PrefabUtility.SaveAsPrefabAsset(obj,r.prefab)!=null,"Could not save test prefab");
+            }
+            finally { Obj.DestroyImmediate(obj); }
+            AssetDatabase.SaveAssets();
+            GameObject fresh = PrefabUtility.LoadPrefabContents(r.prefab);
+            try
+            {
+                r.components=fresh.GetComponents<Component>().Select(x=>x.GetType().FullName).ToArray();
+                CheckRig(fresh,bones,h,r);
+                CheckGroups(fresh,h,r);
+                r.reloaded=true;
+                if (r.correctiveTargets>0) ProbeCorrectives(fresh,h,r);
+                if (p!=null) ProbeFace(fresh,p,r);
+                r.completed=true;
+            }
+            finally { PrefabUtility.UnloadPrefabContents(fresh); }
+            Debug.Log("HoBridge: " + report + (r.auxSkipped ? " (aux SKIPPED)" : "") + " static tests finished");
+        }
+        catch (Exception error)
+        {
+            r.error = error.GetBaseException().Message;
+            Debug.LogError("HoBridge: "+r.error);
+            throw;
+        }
+        finally { File.WriteAllText(report,JsonUtility.ToJson(r,true)); }
+    }
+
+    static void CheckRig(GameObject obj, HumanBone[] expected,Handoff h,Report r)
+    {
+        Animator animator=obj.GetComponent<Animator>();
+        r.avatar = animator!=null && animator.avatar!=null && animator.avatar.isValid && animator.avatar.isHuman;
+        Check(r.avatar,"Invalid Avatar");
+        string[] slots = HumanTrait.BoneName;
+        foreach (var b in expected)
+        {
+            int i=Array.IndexOf(slots,b.humanName);
+            Check(i>=0 && animator.GetBoneTransform((HumanBodyBones)i)?.name==b.boneName,
+                  "Avatar map failed: "+b.humanName+" -> "+b.boneName);
+        }
+        r.mappedMeshes = h.meshes.Count(name=>Find(obj,name).sharedMesh!=null);
+        Check(r.mappedMeshes==h.meshes.Length,"Missing skinned mesh");
+    }
+    static SkinnedMeshRenderer Find(GameObject obj,string name)
+    {
+        var hit = obj.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(s=>s.name==name).ToArray();
+        Check(hit.Length==1, "Expected one renderer: "+name);
+        return hit[0];
+    }
+    static void CheckGroups(GameObject obj,Handoff h,Report r)
+    {
+        var view = obj.GetComponent<HoBoneRenderer>();
+        var groups = view.GetActiveGroupSet().collections.Where(c=>!c.isOther).ToList();
+        r.collections = groups.Count;
+        Check(r.collections==h.collectionCount, "Group count mismatch");
+        var bones = obj.GetComponentsInChildren<Transform>(true).ToLookup(t=>t.name);
+        r.collectionMembers = 0;
+        foreach (var group in groups)
+        {
+            Check(string.IsNullOrEmpty(group.parent) || groups.Count(c=>c.name==group.parent)==1,
+                  "Missing collection parent: "+group.name);
+            foreach (var name in group.bones)
+            {
+                Check(bones[name].Count()==1, "Missing or ambiguous collection bone: "+name);
+                r.collectionMembers++;
+            }
+        }
+    }
+
+    static void ProbeCorrectives(GameObject obj,Handoff h,Report r)
+    {
+        var bs=obj.GetComponent<HoBsCorrective>();
+        Check(bs!=null && bs.Rules.Count==r.correctiveTargets,"Corrective bindings did not survive reload");
+        var rules=bs.Rules.Where(k=>k.enabled).ToArray();
+        var bones=rules.Select(k=>k.bone).Distinct().ToDictionary(b=>b,b=>b.localRotation);
+        var ignored=(h.unlistedCorrectives??Array.Empty<Binding>()).Select(b=>{
+            var s=Find(obj,b.mesh);
+            int i=s.sharedMesh.GetBlendShapeIndex(b.key);
+            Check(i>=0,"Missing unlisted key: "+b.mesh+"/"+b.key);
+            return (s,i,initial:s.GetBlendShapeWeight(i));
+        }).ToArray();
+        var active=new HashSet<int>();
+        var temp=new Mesh();
+        try
+        {
+            bs.SetEditorPreview(true);
+            foreach (var rule in rules)
+            {
+                Transform joint=rule.bone;
+                joint.localRotation=rule.measurementIsMch ? rule.pose*rule.referenceRotation : rule.referenceRotation*rule.pose;
+                bs.EvaluateNow();
+                Check(string.IsNullOrEmpty(rule.lastError),rule.lastError);
+                var s=rule.target;
+                int index=s.sharedMesh.GetBlendShapeIndex(rule.shapeName);
+                Check(index>=0,"Missing corrective: "+s.name+"/"+rule.shapeName);
+                float weight=s.GetBlendShapeWeight(index);
+                float expected=HoBsCorrective.EvaluatePose(rule.pose,rule.pose,rule.radius,rule.weight)*100;
+                Check(Mathf.Abs(weight-expected)<.05f,"Control pose mismatch: "+rule.shapeName+" "+weight+" vs "+expected);
+                for (int i=0;i<ignored.Length;i++)
+                    if (Mathf.Abs(ignored[i].s.GetBlendShapeWeight(ignored[i].i)-ignored[i].initial)>.005f) active.Add(i);
+                s.BakeMesh(temp);
+                Vector3[] moved=temp.vertices;
+                s.SetBlendShapeWeight(index,0);
+                s.BakeMesh(temp);
+                var rest=temp.vertices;
+                s.SetBlendShapeWeight(index,weight);
+                float max=0;
+                for(int i=0;i<moved.Length;i++)
+                    max=Mathf.Max(max,s.transform.TransformVector(moved[i]-rest[i]).magnitude*1000);
+                Check(!float.IsNaN(max) && !float.IsInfinity(max), "Invalid corrective geometry");
+                r.controls.Add(new PoseCheck{mesh=s.name,key=rule.shapeName,bone=joint.name,weight=weight,maxDeltaMm=max});
+                joint.localRotation=bones[joint];
+            }
+            r.unlistedAnimated=active.Count;
+        }
+        finally
+        {
+            foreach (var pair in bones) pair.Key.localRotation=pair.Value;
+            bs.SetEditorPreview(false);
+            Obj.DestroyImmediate(temp);
+        }
+    }
+
+    static void ProbeFace(GameObject obj,Profile p,Report r)
+    {
+        var rx = obj.GetComponent<HoVtsParameterReceiver>();
+        var ir = obj.GetComponent<HoVtsIrController>();
+        Check(rx.ProfileAsset && ir.IrAsset && ir.ParameterReceiver==rx && ir.TargetMeshes.Count>0,
+              "Missing profile or bindings after reload");
+        var inputs = p.routes.ToDictionary(x=>x.raw,x=>0f);
+        var mesh = new Mesh();
+        var writers = (from s in ir.TargetMeshes from route in p.routes
+                       let index=s.sharedMesh.GetBlendShapeIndex(route.key)
+                       select (s,route,index)).ToArray();
+        foreach (var w in writers) Check(w.index>=0,"Missing key: "+w.s.name+"/"+w.route.key);
+        var saved = writers.Select(w=>w.s.GetBlendShapeWeight(w.index)).ToArray();
+        r.faceBindings = writers.Length;
+        double clock = 1;
+        void Frame(Route signal,float value)
+        {
+            if (signal!=null) inputs[signal.raw]=value;
+            rx.ApplyRawFrame(inputs,true,clock++,"offline-channel-test");
+            Check(ir.EvaluateNow(),ir.Status);
+            foreach (var w in writers)
+            {
+                float expected=w.route==signal?value*100:0;
+                Check(Mathf.Abs(w.s.GetBlendShapeWeight(w.index)-expected)<.005f,
+                      "Unexpected weight "+w.s.name+"/"+w.route.key);
+                r.numericChecks++;
+            }
+            if (signal!=null) inputs[signal.raw]=0;
+        }
+        Vector3[] Vertices(SkinnedMeshRenderer s)
+        {
+            s.BakeMesh(mesh);
+            return mesh.vertices;
+        }
+        try
+        {
+            Frame(null,0);
+            var neutral=ir.TargetMeshes.ToDictionary(s=>s,s=>Vertices(s));
+            foreach (var signal in p.routes)
+            {
+                var item=new Channel{key=signal.key};
+                foreach(float value in new[]{.5f,1f})
+                {
+                    Frame(signal,value);
+                    foreach (var s in ir.TargetMeshes)
+                    {
+                        var vertices=Vertices(s);
+                        var reference=neutral[s];
+                        Check(vertices.Length>0 && vertices.Length==reference.Length,"Invalid BakeMesh");
+                        float max=0;
+                        for (int i=0;i<vertices.Length;i++)
+                            max=Mathf.Max(max,s.transform.TransformVector(vertices[i]-reference[i]).magnitude*1000);
+                        Check(!float.IsNaN(max)&&!float.IsInfinity(max),"Non-finite geometry");
+                        if(value<1) item.maxHalfMm=Mathf.Max(max,item.maxHalfMm);
+                        else
+                        {
+                            item.maxFullMm=Mathf.Max(max,item.maxFullMm);
+                            if(max>.001f)item.changedMeshes++;
+                        }
+                    }
+                }
+                r.channels.Add(item);
+                if(item.changedMeshes==0)r.noMotion.Add(item.key);
+            }
+            Frame(null,0);
+            if (p.review!=null && !string.IsNullOrEmpty(p.review.reviewSha256))
+            {
+                var a=p.review;
+                r.reviewSha256=a.reviewSha256;
+                r.reviewTracked=a.direct;
+                r.reviewHeld=a.held;
+                r.reviewMissing=a.missing;
+                Check(a.direct>0 && a.samples.Length==a.direct+(a.heldUsed?a.held:0)
+                      && a.samples.Length<=600,"Unexpected review range");
+                double started=clock, previous=double.NegativeInfinity;
+                foreach (var sample in a.samples)
+                {
+                    Check(sample.values.Length==p.routes.Length && sample.seconds>previous &&
+                          (sample.state=="tracked" || (a.heldUsed && sample.state=="held")),"Invalid observation");
+                    previous=sample.seconds;
+                    for (int i=0;i<p.routes.Length;i++) inputs[p.routes[i].raw]=sample.values[i];
+                    rx.ApplyRawFrame(inputs,true,started+sample.seconds-a.samples[0].seconds,"offline-review");
+                    Check(ir.EvaluateNow(),ir.Status);
+                    foreach(var w in writers)
+                    {
+                        float expected=Mathf.Clamp01(inputs[w.route.raw])*100;
+                        Check(Mathf.Abs(w.s.GetBlendShapeWeight(w.index)-expected)<.005f,
+                              "Review mismatch "+sample.frame+" "+w.route.key);
+                        r.numericChecks++;
+                    }
+                    r.reviewReplayed++;
+                }
+            }
+        }
+        finally
+        {
+            ir.Stop();
+            Obj.DestroyImmediate(mesh);
+        }
+        r.weightsRestored = writers.Select((w,i)=>Mathf.Abs(w.s.GetBlendShapeWeight(w.index)-saved[i])<.005f).All(ok=>ok);
+        Check(r.weightsRestored,"Release did not restore starting weights");
+    }
+}
+#pragma warning restore 0649
+#endif

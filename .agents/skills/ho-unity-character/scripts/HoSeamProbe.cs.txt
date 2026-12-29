@@ -1,0 +1,154 @@
+// Read two prior isolated character probes. Never save the loaded prefabs.
+// Keep the per-vertex files private. Analyse with seam_metrics.py.
+#if UNITY_EDITOR
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
+using System.Linq;
+using System.Security.Cryptography;
+using Hollow.HoUnityTools.Constraints;
+using Hollow.HoUnityTools.RigConstraints;
+using UnityEditor;
+using UnityEngine;
+using Obj=UnityEngine.Object;
+
+#pragma warning disable 0649
+public static class HoSeamProbe
+{
+    [Serializable] class Stamp { public string handoff, probe; }
+    [Serializable] class Target { public string mesh, bone, key; }
+    [Serializable] class Change { public string kind, mesh; public Target[] added; }
+    [Serializable] class Diff { public int version; public bool ok; public Change change; public Stamp baseline, candidate; }
+    [Serializable] class CheckReport { public string handoffSha256, prefab; public bool completed, reloaded; }
+    [Serializable] class Output
+    {
+        public int version=1;
+        public string comparisonSha256, baselineSha256, candidateSha256;
+        public string[] roles, poses, bones;
+    }
+
+    static void Check(bool ok,string error)
+    {
+        if(!ok) throw new InvalidDataException(error);
+    }
+    static string Arg(string name, bool optional=false)
+    {
+        var a=Environment.GetCommandLineArgs();
+        int i=Array.IndexOf(a,name);
+        if(i<0 && optional) return "";
+        Check(i>0 && i==Array.LastIndexOf(a,name) && i+1<a.Length, "Expected one "+name);
+        return a[i+1];
+    }
+    static string Id(string name)
+    {
+        string s=Arg(name);
+        Check(Regex.IsMatch(s,@"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,48}\z"), "Invalid ID");
+        return s;
+    }
+    static string Digest(string p)
+    {
+        using (var file=File.OpenRead(p))
+        using (var h=SHA256.Create()) return BitConverter.ToString(h.ComputeHash(file)).Replace("-","").ToLowerInvariant();
+    }
+    public static void Run()
+    {
+        Check(Application.isBatchMode && !Application.isPlaying,"Run in disposable batch project");
+        string path=Arg("-hoSeamDiff");
+        string output="Library/HoSeam-"+Id("-hoSeamId");
+        Check(!Directory.Exists(output),"Existing run");
+        var d=JsonUtility.FromJson<Diff>(File.ReadAllText(path));
+        Check(d.version==1 && d.ok && d.change.kind=="register" && d.change.added.Length>0,
+              "Pass a verified garment registration comparison");
+        var poses=d.change.added;
+        Check(poses.Length<=128 && poses.Select(p=>p.key).Distinct().Count()==poses.Length &&
+              poses.All(p=>p.mesh==d.change.mesh && !string.IsNullOrEmpty(p.bone) && !string.IsNullOrEmpty(p.key)),
+              "Expected unique control points for one mesh");
+        var roles=new[]{d.change.mesh,Arg("-hoSeamMate"),Arg("-hoSeamCheck",true)}
+            .Where(n=>!string.IsNullOrWhiteSpace(n)).ToArray();
+        Check(roles.Length>=2 && roles.Length==roles.Distinct().Count(),"Need distinct mesh roles");
+        var data=new Output{roles=roles,poses=poses.Select(x=>x.key).ToArray(),bones=poses.Select(x=>x.bone).ToArray(),
+            comparisonSha256=Digest(path)};
+        Directory.CreateDirectory(output);
+        data.baselineSha256=Measure(Id("-hoBefore"),d.baseline,data,output+"/baseline.bin");
+        data.candidateSha256=Measure(Id("-hoAfter"),d.candidate,data,output+"/candidate.bin");
+        File.WriteAllText(output+"/samples.json",JsonUtility.ToJson(data,true));
+        Debug.Log("HoBridge: "+output+"/samples.json");
+    }
+    static string Measure(string id,Stamp stamp,Output data,string dest)
+    {
+        string report="Library/HoCharacter-"+id+".json";
+        var r=JsonUtility.FromJson<CheckReport>(File.ReadAllText(report));
+        Check(r.completed && r.reloaded && Digest(report)==stamp.probe && r.handoffSha256==stamp.handoff &&
+              r.prefab=="Assets/HoCharacterChecks/"+id+"/CharacterCheck.prefab","Different character probe");
+        var original=Digest(r.prefab);
+        var obj=PrefabUtility.LoadPrefabContents(r.prefab);
+        var work=new Mesh();
+        try
+        {
+            var bs=obj.GetComponent<HoBsCorrective>();
+            var aux=obj.GetComponent<HoAuxRig>();
+            var all=obj.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            var parts=data.roles.Select(n=>all.Single(m=>m.name==n)).ToArray();
+            var rules=data.poses.Select((key,i)=>bs.Rules.Single(x=>x.enabled && x.target==parts[1] &&
+                x.shapeName==key && x.bone.name==data.bones[i])).ToArray();
+            var initial=rules.Select(x=>x.bone).Distinct().ToDictionary(t=>t,t=>t.localRotation);
+            bs.SetEditorPreview(true);
+            using(var w=new BinaryWriter(File.Open(dest,FileMode.CreateNew)))
+            {
+                for(int i=-1;i<=rules.Length;i++)
+                {
+                    if(aux) aux.RestoreOwnersToBindPose();
+                    foreach(var j in initial) j.Key.localRotation=j.Value;
+                    var rule=i>=0 && i<rules.Length ? rules[i] : null;
+                    if(rule!=null)
+                        rule.bone.localRotation=rule.measurementIsMch ?
+                            rule.pose*rule.referenceRotation : rule.referenceRotation*rule.pose;
+                    if(aux) aux.EvaluateNow();
+                    bs.EvaluateNow();
+                    Check(!bs.Rules.Any(x=>x.enabled && !string.IsNullOrEmpty(x.lastError)), "Control evaluation failed");
+                    if(rule!=null)
+                    {
+                        var joint=rule.bone;
+                        w.Write(Quaternion.Angle(joint.localRotation,initial[joint]));
+                        var q=joint.localRotation;
+                        w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w);
+                    }
+                    foreach(var s in parts)
+                    {
+                        s.BakeMesh(work);
+                        var v=work.vertices;
+                        Check(v.Length>0,"Missing geometry");
+                        if(i==-1)
+                        {
+                            w.Write(v.Length);
+                            var indices=work.triangles;
+                            w.Write(indices.Length);
+                            foreach(var k in indices) w.Write(k);
+                        }
+                        foreach(var x in v)
+                        {
+                            var p=s.transform.TransformPoint(x);
+                            w.Write(p.x); w.Write(p.y); w.Write(p.z);
+                        }
+                        if(rule!=null && (s==parts[0] || s==parts[1]))
+                        {
+                            int index=s.sharedMesh.GetBlendShapeIndex(rule.shapeName);
+                            Check(index>=0, "Missing shared control: "+s.name+" "+rule.shapeName);
+                            w.Write(s.GetBlendShapeWeight(index));
+                        }
+                    }
+                }
+            }
+            bs.SetEditorPreview(false);
+        }
+        finally
+        {
+            Obj.DestroyImmediate(work);
+            PrefabUtility.UnloadPrefabContents(obj);
+        }
+        Check(Digest(r.prefab)==original,"Probe prefab changed");
+        return Digest(dest);
+    }
+}
+#pragma warning restore 0649
+#endif

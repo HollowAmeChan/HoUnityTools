@@ -1,6 +1,6 @@
 ---
 name: ho-unity-character
-description: 在 HoUnityTools 中装配或排查角色 FBX、服装、HoAux 约束、PMX 材质、FBX 与 VMD 混合编舞、全身动作拼接、上身分层、修前与修后差值、换角走位和 VMD 重定向。适用于判断 Blender 导出、Unity 绑定或最终姿态哪一环产生差异。
+description: 在 HoUnityTools 中装配或排查角色 FBX、Humanoid 标记、骨骼集合、服装、HoAux 约束、HoFace 烘焙形态键、眨眼闭合、PMX 材质、FBX 与 VMD 混合编舞、全身动作拼接、上身分层、修前与修后差值、换角走位和 VMD 重定向。适用于判断 Blender 导出、Unity 绑定或最终姿态哪一环产生差异。
 ---
 
 # 角色与动作
@@ -9,8 +9,9 @@ description: 在 HoUnityTools 中装配或排查角色 FBX、服装、HoAux 约�
 
 ## 按数据定位
 
+- [角色分版回读](references/handoff.md)　收到 HoTools 的 `ho-character-handoff` 输出时，核对完整文件哈希，隔离导入骨架与衣物，复开预制体并用合成信号或指定 RGBMoCap 片段检查形态键。键值正确但闭不上眼时，测[两眼的实际遮挡](references/blink.md)。头发、袖子、裙摆和绑带的运动问题另用可选的 `ho-magica-cloth`。
 - [HoFBX](../../../Documentation~/hofbx.md)　列出模型旁的清单与实际四类 JSON。核对骨架根、Avatar、源 ID、注册表摘要、最终绑定和导出时是否固化。局部 copyR 要查 HoAux 计划和真实父级静置参考，不能单凭名称判定可执行。需要查实现时从 [计划器](../../../Editor/HoFbxImport/ConstraintIR/HoConstraintIrPlanner.cs) 的拒绝原因回溯。
-- [服装修型](../../../Documentation~/rig.md)　分别查衣服与本体的骨名和父级、蒙皮根、MCH 绑定、JSON 的 GUID、目标网格与键。对比中立姿态和一个能触发规则的关节姿态。记录最后写入骨骼和键值的组件。区分合并后的副本与原始服装层级。
+- [服装修型](../../../Documentation~/rig.md)　分别查衣服与本体的骨名和父级、蒙皮根、MCH 绑定、JSON 的 GUID、目标网格与键。对比中立姿态和一个能触发规则的关节姿态。拆件后抬臂开缝时，检查[闭环接缝的实际分离](references/seams.md)。记录最后写入骨骼和键值的组件。区分合并后的副本与原始服装层级。
 - [PMX](../../../Documentation~/materials.md)　先区分静态场景、姿态 Prefab 与 VMD 尺寸参考。对照源槽、外部材质关联、实际安装的材质包和最终 Alpha。外部材质保留手调值，重导不会自动替换它。
 - [VMD](../../../Documentation~/motion.md)　对比参考腿和角色同一帧的膝向、Pole、足部及根位移。单独采样轨道可隔离适配问题。生成序列会停用旧相机和部分角色组件，复现时使用独立演出场景。
 
